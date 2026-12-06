@@ -45,10 +45,9 @@ def synthesize_gemini_tts(
     max_retries: int = 3,
 ) -> bytes:
     """Call Gemini generateContent with responseModalities=['AUDIO'] and return raw PCM bytes."""
-    prompt_text = f"{style_prompt}: {text}" if style_prompt else text
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     payload = {
-        "contents": [{"parts": [{"text": prompt_text}]}],
+        "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
@@ -58,6 +57,8 @@ def synthesize_gemini_tts(
             },
         },
     }
+    if style_prompt:
+        payload["systemInstruction"] = {"parts": [{"text": style_prompt}]}
     for attempt in range(max_retries + 1):
         req = urllib.request.Request(
             url,
