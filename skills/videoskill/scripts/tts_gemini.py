@@ -109,6 +109,7 @@ def main() -> None:
     parser.add_argument("--style-prompt", default=None, help="Optional delivery instruction prefix")
     parser.add_argument("--pad", type=float, default=None, help="Padding seconds between scenes (default 0.45)")
     parser.add_argument("--delay", type=float, default=22.0, help="Seconds to wait between API calls (default 22s for 3 RPM)")
+    parser.add_argument("--single-call", action="store_true", help="Generate full narration in 1 Gemini API call (1 RPD!)")
     parser.add_argument("--force", action="store_true", help="Regenerate WAVs even if they already exist")
     args = parser.parse_args()
 
@@ -126,48 +127,93 @@ def main() -> None:
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cursor = 0.25  # small leading breath before first voice
+    scenes = storyboard.get("scenes", [])
+    if not scenes:
+        raise SystemExit("Storyboard has no scenes.")
+
     manifest_scenes = []
-    api_calls_made = 0
+    single_audio_wav = None
 
-    for idx, scene in enumerate(storyboard.get("scenes", []), start=1):
-        sid = scene.get("id") or f"scene_{idx:02d}"
-        narration = (scene.get("narration") or "").strip()
-        if not narration:
-            raise SystemExit(f"Scene {sid!r} has empty narration.")
-
-        wav_path = out_dir / f"{sid}.wav"
+    if args.single_call:
+        wav_path = out_dir / "narration.wav"
+        full_text = " ".join((s.get("narration") or "").strip() for s in scenes if (s.get("narration") or "").strip())
+        style = args.style_prompt or "Narrate at a fast, energetic, engaging social-media reel pace"
         if wav_path.is_file() and wav_path.stat().st_size > 44 and not args.force:
             with wave.open(str(wav_path), "rb") as wf:
-                dur = wf.getnframes() / wf.getframerate()
-            print(f"[tts] {sid}: cached ({dur:.2f}s) -> {wav_path.name}")
+                total_speech = wf.getnframes() / wf.getframerate()
+            print(f"[tts] single-call cached ({total_speech:.2f}s) -> {wav_path.name}")
         else:
-            if api_calls_made > 0 and args.delay > 0:
-                print(f"[tts] throttling {args.delay:.1f}s to respect RPM limit...")
-                time.sleep(args.delay)
-            print(f"[tts] {sid} ({voice}): {narration[:60]}...")
-            pcm = synthesize_gemini_tts(narration, api_key, model, voice, args.style_prompt)
-            dur = write_wav(wav_path, pcm)
-            api_calls_made += 1
+            print(f"[tts] single-call ({voice}, 1 RPD): {full_text[:70]}...")
+            pcm = synthesize_gemini_tts(full_text, api_key, model, voice, style)
+            total_speech = write_wav(wav_path, pcm)
+        single_audio_wav = str(wav_path)
 
-        start_sec = round(cursor, 3)
-        end_sec = round(cursor + dur + pad, 3)
-        manifest_scenes.append({
-            "id": sid,
-            "wav": str(wav_path),
-            "narration": narration,
-            "start_sec": start_sec,
-            "speech_duration_sec": round(dur, 3),
-            "duration_sec": round(dur + pad, 3),
-            "end_sec": end_sec,
-        })
-        cursor = end_sec
+        total_chars = sum(max(1, len((s.get("narration") or "").strip())) for s in scenes)
+        cursor = 0.0
+        for idx, scene in enumerate(scenes, start=1):
+            sid = scene.get("id") or f"scene_{idx:02d}"
+            narration = (scene.get("narration") or "").strip()
+            dur = total_speech * (max(1, len(narration)) / total_chars)
+            start_sec = round(cursor, 3)
+            end_sec = round(total_speech if idx == len(scenes) else cursor + dur, 3)
+            manifest_scenes.append({
+                "id": sid,
+                "wav": single_audio_wav,
+                "narration": narration,
+                "start_sec": start_sec,
+                "speech_duration_sec": round(end_sec - start_sec, 3),
+                "duration_sec": round(end_sec - start_sec, 3),
+                "end_sec": end_sec,
+                "shots": scene.get("shots", []),
+            })
+            cursor = end_sec
+        total_duration = round(total_speech + 0.35, 3)
+    else:
+        cursor = 0.25  # small leading breath before first voice
+        api_calls_made = 0
 
-    total_duration = round(cursor + 0.35, 3)
+        for idx, scene in enumerate(scenes, start=1):
+            sid = scene.get("id") or f"scene_{idx:02d}"
+            narration = (scene.get("narration") or "").strip()
+            if not narration:
+                raise SystemExit(f"Scene {sid!r} has empty narration.")
+
+            wav_path = out_dir / f"{sid}.wav"
+            if wav_path.is_file() and wav_path.stat().st_size > 44 and not args.force:
+                with wave.open(str(wav_path), "rb") as wf:
+                    dur = wf.getnframes() / wf.getframerate()
+                print(f"[tts] {sid}: cached ({dur:.2f}s) -> {wav_path.name}")
+            else:
+                if api_calls_made > 0 and args.delay > 0:
+                    print(f"[tts] throttling {args.delay:.1f}s to respect RPM limit...")
+                    time.sleep(args.delay)
+                print(f"[tts] {sid} ({voice}): {narration[:60]}...")
+                pcm = synthesize_gemini_tts(narration, api_key, model, voice, args.style_prompt)
+                dur = write_wav(wav_path, pcm)
+                api_calls_made += 1
+
+            start_sec = round(cursor, 3)
+            end_sec = round(cursor + dur + pad, 3)
+            manifest_scenes.append({
+                "id": sid,
+                "wav": str(wav_path),
+                "narration": narration,
+                "start_sec": start_sec,
+                "speech_duration_sec": round(dur, 3),
+                "duration_sec": round(dur + pad, 3),
+                "end_sec": end_sec,
+                "shots": scene.get("shots", []),
+            })
+            cursor = end_sec
+
+        total_duration = round(cursor + 0.35, 3)
+
     manifest = {
         "voice": voice,
         "model": model,
         "sample_rate": SAMPLE_RATE,
+        "single_call": bool(args.single_call),
+        "single_audio_wav": single_audio_wav,
         "total_duration_sec": total_duration,
         "scenes": manifest_scenes,
     }

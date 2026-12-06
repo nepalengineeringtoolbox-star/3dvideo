@@ -148,15 +148,23 @@ def mix_audio(storyboard: dict, manifest: dict, out_path: Path, sfx_dir: Path) -
         idx += 1
 
     # Scene narration + SFX cues
+    single_call = bool(manifest.get("single_call"))
+    if single_call and manifest.get("single_audio_wav"):
+        inputs.extend(["-i", manifest["single_audio_wav"]])
+        filters.append(f"[{idx}:a]volume=1.0[vo_all]")
+        stream_labels.append("[vo_all]")
+        idx += 1
+
     sb_scenes = {s.get("id"): s for s in storyboard.get("scenes", [])}
     for s_idx, m_scene in enumerate(manifest.get("scenes", []), start=1):
         sid = m_scene["id"]
-        start_ms = int(round(float(m_scene["start_sec"]) * 1000))
-        inputs.extend(["-i", m_scene["wav"]])
-        lbl = f"[vo{s_idx}]"
-        filters.append(f"[{idx}:a]adelay={start_ms}|{start_ms},volume=1.0{lbl}")
-        stream_labels.append(lbl)
-        idx += 1
+        if not single_call:
+            start_ms = int(round(float(m_scene["start_sec"]) * 1000))
+            inputs.extend(["-i", m_scene["wav"]])
+            lbl = f"[vo{s_idx}]"
+            filters.append(f"[{idx}:a]adelay={start_ms}|{start_ms},volume=1.0{lbl}")
+            stream_labels.append(lbl)
+            idx += 1
 
         sb_scene = sb_scenes.get(sid, {})
         for c_idx, cue in enumerate(sb_scene.get("sfx", []), start=1):

@@ -47,23 +47,23 @@ When the user provides a script, confirm or apply sensible defaults for:
 Follow these 5 phases in order so audio, 3D timing, and video frames never drift out of sync.
 
 ### Phase 1: Script Breakdown -> `storyboard.json`
-Break the user's plain-text script into ordered scenes (`scene_01`, `scene_02`, ...) and visual shots (`shots[]`).
-- Keep each narration beat 4–12 seconds (~10–30 words), and split longer beats into **2–3 visual shots** (`shots[]`) so the camera cuts every **3–6 seconds** between close-ups, medium portraits, overhead crafting, split screens, and hero reveals.
+Break the user's plain-text script into ordered narration beats (`scene_01`, `scene_02`, ...) and **3–4 second visual shots (`shots[]`)**.
+- **Strict 3–4s Visual Scene-Change Rule**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** (`capture_video.py` enforces this by default!). If a beat is 12 seconds long, split it into **3–4 distinct `shots[]`** with alternating camera framings (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`).
 - Split each narration into **`caption_chunks[]`** (2–5 words per chunk, 1–2 lines max) for compact torn-paper caption strips.
 - For each scene, define:
-  - `id`, `narration`, `caption_chunks`, `shots[]` (`framing`, `visual_brief`),
+  - `id`, `narration`, `caption_chunks`, `shots[]` (`id`, `weight`, `framing`, `visual_brief`),
   - `sfx` (list of `{ "type": "paper_flap|whoosh|pop|chime|thud|sparkle", "offset": 0.2, "gain_db": -12 }`),
   - `ambient` (optional background bed: `wind`, `hum`, `none`).
 - See `references/storyboard-schema.md` for the exact JSON structure.
 
-### Phase 2: Audio-First Timing (Gemini TTS + Procedural SFX)
+### Phase 2: Audio-First Timing (Single-Call Gemini TTS + Procedural SFX)
 Audio drives video duration — **never guess scene lengths before generating TTS**.
 1. Ensure `.env` exists with `GEMINI_API_KEY=...` (copy from `.env.example` if missing).
-2. Generate per-scene voiceover WAVs and `audio_manifest.json`:
+2. Generate the full narration in **1 single Gemini TTS API call (`--single-call`, 1 RPD!)** with fast, energetic pacing:
    ```bash
-   python scripts/tts_gemini.py storyboard.json --out-dir ./build/audio --voice Kore
+   python scripts/tts_gemini.py storyboard.json --out-dir ./build/audio --voice Fenrir --single-call
    ```
-   This writes `scene_01.wav`, `scene_02.wav`, ... and `audio_manifest.json` containing each scene's exact `start_sec`, `duration_sec`, `end_sec`, and `total_duration_sec` (including configurable inter-scene padding, default `0.4s`).
+   This writes `narration.wav` and `audio_manifest.json` containing each scene's exact `start_sec`, `duration_sec`, `end_sec`, `shots`, and `total_duration_sec`. (Omit `--single-call` only if you want separate per-scene API calls.)
 3. Synthesize and mix SFX + voiceover into `mix.wav`:
    ```bash
    python scripts/sfx_synth.py storyboard.json --manifest ./build/audio/audio_manifest.json --out ./build/audio/mix.wav

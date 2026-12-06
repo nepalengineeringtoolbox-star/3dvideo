@@ -50,6 +50,35 @@ def serve_dir(root: Path):
     return srv, srv.server_address[1]
 
 
+def validate_pacing(manifest: dict, max_shot_sec: float = 4.05, allow_slow_cuts: bool = False) -> None:
+    """Enforce 3-4 second visual shot pacing and alternating camera framings."""
+    issues: list[str] = []
+    prev_framing = None
+    for sc in manifest.get("scenes", []):
+        sc_dur = float(sc.get("duration_sec", 0))
+        shots = sc.get("shots") or []
+        if not shots:
+            if sc_dur > max_shot_sec:
+                issues.append(f"Scene {sc.get('id')} is {sc_dur:.2f}s (> {max_shot_sec:.1f}s) with no shots[] subdivisions.")
+            continue
+        total_w = sum(float(sh.get("weight", 1.0)) for sh in shots) or len(shots)
+        for sh in shots:
+            sh_dur = sc_dur * (float(sh.get("weight", 1.0)) / total_w)
+            if sh_dur > max_shot_sec:
+                issues.append(f"Shot {sh.get('id')} is {sh_dur:.2f}s (exceeds {max_shot_sec:.1f}s max).")
+            framing = sh.get("framing")
+            if framing and framing == prev_framing:
+                issues.append(f"Shot {sh.get('id')} repeats framing '{framing}' back-to-back.")
+            if framing:
+                prev_framing = framing
+    if issues:
+        msg = "Pacing validation failed (3-4s cut rule):\n  - " + "\n  - ".join(issues)
+        if allow_slow_cuts:
+            print(f"[warn] {msg}")
+        else:
+            raise SystemExit(msg + "\nSplit long beats into more shots[] or pass --allow-slow-cuts to override.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Deterministic Three.js video & preview capture.")
     parser.add_argument("project_dir", help="Folder containing index.html and scene.js")
@@ -61,6 +90,7 @@ def main() -> None:
     parser.add_argument("--srt", default=None, help="Optional .srt subtitle file")
     parser.add_argument("--burn-subs", action="store_true", help="Burn --srt subtitles into video frames")
     parser.add_argument("--png-frames", action="store_true", help="Pipe lossless PNG frames instead of high-quality JPEG")
+    parser.add_argument("--allow-slow-cuts", action="store_true", help="Allow visual shots longer than 4.0s")
     parser.add_argument("--preview", action="store_true", help="Render 1 PNG still per scene midpoint instead of MP4")
     parser.add_argument("--out", default="build/final_video.mp4", help="Output MP4 path (or folder when --preview)")
     args = parser.parse_args()
@@ -75,6 +105,8 @@ def main() -> None:
         raise SystemExit(f"Missing index.html in {project_dir}")
 
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if args.manifest else None
+    if manifest and not args.preview:
+        validate_pacing(manifest, allow_slow_cuts=args.allow_slow_cuts)
     total_dur = args.duration or (float(manifest["total_duration_sec"]) if manifest else 10.0)
     w, h = parse_size(args.size)
 
