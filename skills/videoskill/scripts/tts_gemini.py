@@ -109,6 +109,7 @@ def main() -> None:
     parser.add_argument("--pad", type=float, default=None, help="Padding seconds between scenes (default 0.45)")
     parser.add_argument("--delay", type=float, default=22.0, help="Seconds to wait between API calls (default 22s for 3 RPM)")
     parser.add_argument("--single-call", action="store_true", help="Generate full narration in 1 Gemini API call (1 RPD!)")
+    parser.add_argument("--chunks", type=int, default=0, help="Split scenes into N TTS chunks (e.g. 3 for 60-90s scripts to prevent repetition)")
     parser.add_argument("--force", action="store_true", help="Regenerate WAVs even if they already exist")
     args = parser.parse_args()
 
@@ -132,8 +133,53 @@ def main() -> None:
 
     manifest_scenes = []
     single_audio_wav = None
+    chunked = args.chunks > 1
 
-    if args.single_call:
+    if chunked:
+        n_chunks = min(args.chunks, len(scenes))
+        chunk_size = (len(scenes) + n_chunks - 1) // n_chunks
+        groups = [scenes[i : i + chunk_size] for i in range(0, len(scenes), chunk_size)]
+        cursor = 0.2
+        c_pad = 0.25
+        for c_idx, grp in enumerate(groups, start=1):
+            wav_path = out_dir / f"chunk_{c_idx}.wav"
+            text = " ".join((s.get("narration") or "").strip() for s in grp)
+            if wav_path.is_file() and wav_path.stat().st_size > 44 and not args.force:
+                with wave.open(str(wav_path), "rb") as wf:
+                    dur = wf.getnframes() / wf.getframerate()
+                print(f"[tts] chunk_{c_idx}: cached ({dur:.2f}s) -> {wav_path.name}")
+            else:
+                if c_idx > 1 and args.delay > 0:
+                    print(f"[tts] throttling {args.delay:.1f}s to respect RPM limit...")
+                    time.sleep(args.delay)
+                print(f"[tts] chunk_{c_idx}/{len(groups)} ({voice}): {text[:60]}...")
+                pcm = synthesize_gemini_tts(text, api_key, model, voice, args.style_prompt)
+                dur = write_wav(wav_path, pcm)
+
+            total_chars = sum(max(1, len((s.get("narration") or "").strip())) for s in grp)
+            local_cur = cursor
+            for s_i, sc in enumerate(grp):
+                sid = sc.get("id") or f"scene_{len(manifest_scenes) + 1:02d}"
+                narr = (sc.get("narration") or "").strip()
+                s_dur = dur * (max(1, len(narr)) / total_chars)
+                s_start = round(local_cur, 3)
+                s_end = round(cursor + dur if s_i == len(grp) - 1 else local_cur + s_dur, 3)
+                tail = c_pad if s_i == len(grp) - 1 else 0.0
+                manifest_scenes.append({
+                    "id": sid,
+                    "wav": str(wav_path),
+                    "chunk_start_sec": round(cursor, 3) if s_i == 0 else None,
+                    "narration": narr,
+                    "start_sec": s_start,
+                    "speech_duration_sec": round(s_end - s_start, 3),
+                    "duration_sec": round((s_end - s_start) + tail, 3),
+                    "end_sec": round(s_end + tail, 3),
+                    "shots": sc.get("shots", []),
+                })
+                local_cur = s_end
+            cursor = cursor + dur + c_pad
+        total_duration = round(cursor + 0.3, 3)
+    elif args.single_call:
         wav_path = out_dir / "narration.wav"
         full_text = " ".join((s.get("narration") or "").strip() for s in scenes if (s.get("narration") or "").strip())
         style = args.style_prompt or "Narrate at a fast, energetic, engaging social-media reel pace"
@@ -212,6 +258,7 @@ def main() -> None:
         "model": model,
         "sample_rate": SAMPLE_RATE,
         "single_call": bool(args.single_call),
+        "chunked": bool(chunked),
         "single_audio_wav": single_audio_wav,
         "total_duration_sec": total_duration,
         "scenes": manifest_scenes,

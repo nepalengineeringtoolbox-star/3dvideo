@@ -206,6 +206,7 @@ def mix_audio(storyboard: dict, manifest: dict, out_path: Path, sfx_dir: Path) -
 
     # Scene narration + SFX cues
     single_call = bool(manifest.get("single_call"))
+    chunked = bool(manifest.get("chunked") or manifest.get("chunked_3"))
     if single_call and manifest.get("single_audio_wav"):
         inputs.extend(["-i", manifest["single_audio_wav"]])
         filters.append(f"[{idx}:a]volume=1.0[vo_all]")
@@ -215,7 +216,14 @@ def mix_audio(storyboard: dict, manifest: dict, out_path: Path, sfx_dir: Path) -
     sb_scenes = {s.get("id"): s for s in storyboard.get("scenes", [])}
     for s_idx, m_scene in enumerate(manifest.get("scenes", []), start=1):
         sid = m_scene["id"]
-        if not single_call:
+        if chunked:
+            if m_scene.get("chunk_start_sec") is not None:
+                c_ms = int(round(float(m_scene["chunk_start_sec"]) * 1000))
+                inputs.extend(["-i", m_scene["wav"]])
+                filters.append(f"[{idx}:a]adelay={c_ms}|{c_ms},volume=1.0[vo_c{s_idx}]")
+                stream_labels.append(f"[vo_c{s_idx}]")
+                idx += 1
+        elif not single_call:
             start_ms = int(round(float(m_scene["start_sec"]) * 1000))
             inputs.extend(["-i", m_scene["wav"]])
             lbl = f"[vo{s_idx}]"

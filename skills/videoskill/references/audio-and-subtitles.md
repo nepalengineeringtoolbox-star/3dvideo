@@ -21,17 +21,21 @@ You can also guide delivery style by prefixing narration in `storyboard.json` or
 Built-in zero-dependency Python synthesizer generates 24kHz WAVs for:
 - `paper_flap` — Soft filtered noise burst + low thump (papercraft pop-up cue)
 - `pop` — Crisp pitched sine-chirp + short click (object appear)
-- `whoosh` — Bandpass-swept pink/white noise (camera transition)
+- `whoosh` — Bandpass-swept noise swell (scene transition)
 - `chime` — Harmonic bell triad with exponential decay (reveal / highlight)
 - `thud` — Low-frequency decaying sine + soft transient (landing / impact)
 - `sparkle` — High-pitched shimmering arpeggiated tones (magic / particles)
-- `ambient_wind` — Continuous gentle low-pass noise bed
-- `ambient_hum` — Warm low drone bed for sci-fi/space
+- `knife_chop` — Crisp wooden cutting-board double-tap
+- `stove_sizzle` — High-frequency steam/pan sizzle swell
+- `scissors_snip` — Metallic double-snip transient
+- `bell_ding` — Bright lightbulb "aha!" ping
+- `snap_stick` — Paper peel zip + crisp adhesive pat
+- `ambient_wind` / `ambient_hum` — Continuous gentle background beds
 
 You can also pass `"file": "path/to/custom.wav"` in any `storyboard.json` SFX cue to mix user-supplied audio!
 
 ## 3. Mixing & Phrase-Level Subtitles
-- `sfx_synth.py` mixes voiceover + SFX + ambient bed using FFmpeg `amix` / `adelay` / `volume`, keeping SFX 14–20 dB below narration.
+- `sfx_synth.py` mixes voiceover + SFX + ambient/BGM bed using FFmpeg `amix` / `adelay` / `volume`, keeping SFX `-11` to `-15 dB` and warm vintage BGM around **`-13 dB`** under narration.
 - `build_subtitles.py` splits narration into **phrase-level cues (2–5 words, 1–2 lines max)** using `caption_chunks[]` or automatic word chunking, synced to `audio_manifest.json`.
 - For HTML/CSS torn-paper overlays in 9:16 Reels, use a compact `fit-content` torn-paper banner (`max-width: 82%`, 1–2 lines max) with bold crimson (`#d62828`) emphasis words and no underlines.
 - `capture_video.py --srt subtitles.srt --burn-subs` burns clean, readable white-on-translucent-box subtitles into the MP4 when not using a custom HTML overlay.
