@@ -57,8 +57,6 @@ def synthesize_gemini_tts(
             },
         },
     }
-    if style_prompt:
-        payload["systemInstruction"] = {"parts": [{"text": style_prompt}]}
     for attempt in range(max_retries + 1):
         req = urllib.request.Request(
             url,

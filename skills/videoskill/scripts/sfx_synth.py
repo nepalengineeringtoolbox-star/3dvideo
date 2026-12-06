@@ -109,6 +109,63 @@ def synth_sfx(kind: str, duration: float = 0.8, seed: int = 42) -> list[float]:
             val = 0.6 * math.sin(2 * math.pi * base * t) + 0.25 * math.sin(2 * math.pi * base * 1.5 * t)
             out[i] = val * max(0.0, fade) * 0.45
 
+    elif kind == "knife_chop":
+        # Crisp wooden cutting board double-tap
+        for tap_t in (0.0, 0.22):
+            start_i = int(tap_t * SAMPLE_RATE)
+            for j in range(int(0.14 * SAMPLE_RATE)):
+                idx = start_i + j
+                if idx >= n:
+                    break
+                t = j / SAMPLE_RATE
+                env = math.exp(-t * 32.0) * min(1.0, t / 0.002)
+                wood = math.sin(2 * math.pi * 240.0 * t) * 0.55 + rng.uniform(-1.0, 1.0) * 0.45
+                out[idx] += wood * env * 0.75
+
+    elif kind == "stove_sizzle":
+        # High-frequency steam/pan sizzle with gentle swell
+        prev = 0.0
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            u = t / max(duration, 0.1)
+            env = math.sin(math.pi * u) ** 0.8
+            cur = rng.uniform(-1.0, 1.0)
+            hp = cur - prev * 0.75
+            prev = cur
+            out[i] = hp * env * 0.45
+
+    elif kind == "scissors_snip":
+        # Metallic double-snip transient
+        for snip_t in (0.0, 0.19):
+            start_i = int(snip_t * SAMPLE_RATE)
+            for j in range(int(0.11 * SAMPLE_RATE)):
+                idx = start_i + j
+                if idx >= n:
+                    break
+                t = j / SAMPLE_RATE
+                env = math.exp(-t * 42.0)
+                metal = math.sin(2 * math.pi * 2850.0 * t) * 0.4 + math.sin(2 * math.pi * 4320.0 * t) * 0.3 + rng.uniform(-1.0, 1.0) * 0.3
+                out[idx] += metal * env * 0.65
+
+    elif kind == "bell_ding":
+        # Bright lightbulb "aha!" ping
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            env = math.exp(-t * 4.2) * min(1.0, t / 0.003)
+            out[i] = (math.sin(2 * math.pi * 1567.98 * t) * 0.7 + math.sin(2 * math.pi * 3135.96 * t) * 0.3) * env * 0.55
+
+    elif kind == "snap_stick":
+        # Paper peel zip + crisp adhesive pat
+        lp = 0.0
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            if t < 0.25:
+                lp = lp * 0.6 + rng.uniform(-1.0, 1.0) * 0.4
+                out[i] = lp * math.sin(math.pi * (t / 0.25)) * 0.55
+            elif t < 0.42:
+                dt = t - 0.25
+                out[i] = math.sin(2 * math.pi * 180.0 * dt) * math.exp(-dt * 28.0) * 0.8
+
     else:
         # Fallback soft click
         for i in range(min(n, int(0.15 * SAMPLE_RATE))):
