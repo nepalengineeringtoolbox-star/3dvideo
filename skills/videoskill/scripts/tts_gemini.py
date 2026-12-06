@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Generate per-scene WAV narration using the Gemini TTS REST API and emit audio_manifest.json.
+
+Reads GEMINI_API_KEY (and optional GEMINI_TTS_MODEL / GEMINI_TTS_VOICE) from .env or environment.
+"""
+import argparse
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+import wave
+from pathlib import Path
+
+PREBUILT_VOICES = ("Kore", "Puck", "Charon", "Fenrir", "Aoede", "Zephyr", "Leda", "Orus")
+SAMPLE_RATE = 24000
+CHANNELS = 1
+SAMPLE_WIDTH = 2  # 16-bit PCM
+
+
+def load_dotenv(start_dir: Path) -> None:
+    """Load key=value pairs from the nearest .env file without external dependencies."""
+    for directory in [start_dir, *start_dir.parents]:
+        env_file = directory / ".env"
+        if env_file.is_file():
+            for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                key = key.strip()
+                val = val.strip().strip('"').strip("'")
+                os.environ.setdefault(key, val)
+            return
+
+
+def synthesize_gemini_tts(text: str, api_key: str, model: str, voice: str, style_prompt: str | None) -> bytes:
+    """Call Gemini generateContent with responseModalities=['AUDIO'] and return raw PCM bytes."""
+    prompt_text = f"{style_prompt}: {text}" if style_prompt else text
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice}
+                }
+            },
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise SystemExit(f"Gemini TTS HTTP {exc.code}: {body}") from exc
+
+    candidates = data.get("candidates") or []
+    for cand in candidates:
+        parts = cand.get("content", {}).get("parts", [])
+        for part in parts:
+            inline = part.get("inlineData") or part.get("inline_data")
+            if inline and inline.get("data"):
+                return base64.b64decode(inline["data"])
+    raise SystemExit(f"Gemini TTS returned no audio payload: {json.dumps(data)[:400]}")
+
+
+def write_wav(path: Path, pcm_bytes: bytes) -> float:
+    """Write 24kHz 16-bit mono PCM bytes to WAV and return exact duration in seconds."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(CHANNELS)
+        wf.setsampwidth(SAMPLE_WIDTH)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes(pcm_bytes)
+    num_frames = len(pcm_bytes) // (CHANNELS * SAMPLE_WIDTH)
+    return num_frames / SAMPLE_RATE
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate Gemini TTS voiceover per storyboard scene.")
+    parser.add_argument("storyboard", help="Path to storyboard.json")
+    parser.add_argument("--out-dir", default="build/audio", help="Directory for scene WAVs and audio_manifest.json")
+    parser.add_argument("--voice", default=None, help=f"Gemini voice ({', '.join(PREBUILT_VOICES)})")
+    parser.add_argument("--model", default=None, help="Gemini TTS model override")
+    parser.add_argument("--style-prompt", default=None, help="Optional delivery instruction prefix")
+    parser.add_argument("--pad", type=float, default=None, help="Padding seconds between scenes (default 0.45)")
+    args = parser.parse_args()
+
+    load_dotenv(Path.cwd())
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key or api_key == "your_gemini_api_key_here":
+        raise SystemExit("GEMINI_API_KEY is missing. Copy .env.example to .env and set your API key.")
+
+    sb_path = Path(args.storyboard).resolve()
+    storyboard = json.loads(sb_path.read_text(encoding="utf-8"))
+
+    voice = args.voice or storyboard.get("voice") or os.environ.get("GEMINI_TTS_VOICE") or "Kore"
+    model = args.model or os.environ.get("GEMINI_TTS_MODEL") or "gemini-2.5-flash-preview-tts"
+    pad = args.pad if args.pad is not None else float(storyboard.get("pad_between_scenes_sec", 0.45))
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    cursor = 0.25  # small leading breath before first voice
+    manifest_scenes = []
+
+    for idx, scene in enumerate(storyboard.get("scenes", []), start=1):
+        sid = scene.get("id") or f"scene_{idx:02d}"
+        narration = (scene.get("narration") or "").strip()
+        if not narration:
+            raise SystemExit(f"Scene {sid!r} has empty narration.")
+
+        wav_path = out_dir / f"{sid}.wav"
+        print(f"[tts] {sid} ({voice}): {narration[:60]}...")
+        pcm = synthesize_gemini_tts(narration, api_key, model, voice, args.style_prompt)
+        dur = write_wav(wav_path, pcm)
+
+        start_sec = round(cursor, 3)
+        end_sec = round(cursor + dur + pad, 3)
+        manifest_scenes.append({
+            "id": sid,
+            "wav": str(wav_path),
+            "narration": narration,
+            "start_sec": start_sec,
+            "speech_duration_sec": round(dur, 3),
+            "duration_sec": round(dur + pad, 3),
+            "end_sec": end_sec,
+        })
+        cursor = end_sec
+
+    total_duration = round(cursor + 0.35, 3)
+    manifest = {
+        "voice": voice,
+        "model": model,
+        "sample_rate": SAMPLE_RATE,
+        "total_duration_sec": total_duration,
+        "scenes": manifest_scenes,
+    }
+    manifest_path = out_dir / "audio_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"[tts] Wrote {len(manifest_scenes)} clips, total {total_duration:.2f}s -> {manifest_path}")
+
+
+if __name__ == "__main__":
+    main()
