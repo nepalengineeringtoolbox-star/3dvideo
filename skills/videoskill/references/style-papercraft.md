@@ -1,37 +1,20 @@
-# Style Reference: Papercraft (`xikhar/papercraft`)
+# Style Reference: Papercraft & Illustrated Die-Cut Storybook
 
-Use this guide when `style` is `"papercraft"`. It distills the core craft laws and bundled `assets/papercraft/` kit (`paperkit-2d.js`, `paperkit-3d.js`, `paper-motion.js`, `paper-sound.js`).
+Use this guide when `style` is `"papercraft"`. It covers both classic `xikhar/papercraft` pop-up dioramas and **Illustrated Die-Cut Storybook** reels.
 
-## 1. The 10 Core Material & Craft Laws
-1. **Everything is a flat sheet with thickness**: Card thickness is `1.5–3%` of hero/subject height (`makeCard` / `crossCard`). No zero-thickness stickers, no sculpted smooth spheres.
-2. **Volume from folding & slotting**: Round upright things (trees, cacti, pillars, towers) are two printed planes slotted at 90 deg (`crossCard`). Buildings are folded boxes/prisms with openings. Low props (bushes, rocks, waves) are layered cards facing the camera.
-3. **Dead matte**: Diffuse lighting only, soft terminator (`wrap ~0.3`), zero specular/gloss.
-4. **One low key from the side + world-tinted soft shadows**:
-   - Key light 45–65 deg off camera axis, 45–55 deg up (20–35 deg at golden hour/dusk).
-   - Frontal fill at ~1/4–1/3 of key so camera-facing cards don't go grey.
-   - Shadow tint matches the world (warm amber on sand/earth, lilac-blue on snow, deep teal underwater, navy at night). Never pure black shadows.
-5. **Layered print collage**: Inside each silhouette, use 3–5 inks in 3+ value steps on a fibrous cardstock base (`P2.paperCanvas` / `P.layer`). Big motifs (15–25 leaves on a crown, bold windows, rivets).
-6. **The cut edge**: Thin dark outline (`~1.5–2.5 px` on screen) at the silhouette + pale highlight only on lit edges. No glowing white sticker halos.
-7. **Macro tilt-shift lens**: Long vertical FOV (`24–32 deg`), camera angled `40–55 deg` down, ground extending past all frame edges (no void/table edge). Shallow focus band via `PaperPost`.
-8. **Paper palette**: Cream (`#f7f0e2`) instead of pure `#ffffff`; deep ink (`#231f20` or world dark) instead of `#000000`. Pale, muted ground (`0.16–0.22` brighter and less saturated than standing cards) so props pop.
-9. **Dense, chunky diorama**: Group 4–8 different pieces in clusters; avoid repeating identical props side-by-side.
-10. **Crease-only motion**: Pieces pop up by rotating about their bottom crease (`hinge`) with `8–15%` springy overshoot (`paper-motion.js`), settling in `~0.8–1.0s`. Nothing scales from zero or fades in.
+## 1. Core Material & Craft Laws
+1. **Flat sheets with real thickness**: Card thickness is `1.5–3%` of subject height (`ExtrudeGeometry` with subtle `depth` and `bevelEnabled`, or `makeCard`/`crossCard`).
+2. **Dead matte**: Diffuse lighting only, `roughness ~0.85–0.95`, `metalness ~0.02`. Zero plastic sheen.
+3. **Warm key + soft shadows**: Angled `DirectionalLight` with `PCFSoftShadowMap` + warm `HemisphereLight`.
+4. **Paper palette**: Cream (`#f7f0e2`) instead of `#ffffff`; deep ink (`#231f20`) instead of `#000000`.
 
-## 2. Using the Bundled `assets/papercraft/` Kit
-Import directly in `scene.js` via the `papercraft/` importmap:
-```js
-import * as P2 from 'papercraft/paperkit-2d.js';
-import {
-  paperTextures,
-  paperMaterial,
-  makeCard,
-  crossCard,
-  hinge,
-  paperLights,
-  enableSoftShadows,
-  PaperPost
-} from 'papercraft/paperkit-3d.js';
-import { springOvershoot, windSway } from 'papercraft/paper-motion.js';
-```
-- **Always** call `enableSoftShadows(renderer)` and use `THREE.BasicShadowMap` when using `PaperPost` / PCSS soft shadows.
-- Drive all `hinge` angles and `windSway(t)` using the deterministic `t` passed by `director.js`.
+## 2. Illustrated Die-Cut Storybook Sub-Style (For Vertical Reels)
+When building character-driven 9:16 story reels:
+- **Die-Cut Cream Rim + Kraft Edge**: Render characters and hero props as high-res illustrated `<canvas>` textures (`CanvasTexture` with `SRGBColorSpace`) surrounded by a clean `~4%` off-white/cream die-cut border, mounted on a kraft-brown extruded backing.
+- **Jointed Puppet Hierarchy**: Nest `THREE.Group` pivots at `torso -> head`, `shoulder -> elbow -> hand`, and `hip -> knee -> foot`, with small brass rivet cylinders at joints.
+- **Depth & Atmospheric Polish**:
+  - **Foreground/Background Separation**: Keep background walls/rooms softly defocused or separated in Z with warm/cool color contrast.
+  - **Sunbeam Shafts**: Translucent angled light planes (`opacity ~0.12–0.22`) streaming from windows.
+  - **Storytelling Transitions**: Use jagged torn-paper vertical dividers for split-screen scenes, radial paper sunbursts for hero reveals, and dashed doodle lines for idea/night scenes.
+  - **Multi-Shot Cadence**: Cut every **3–6 seconds** between close-ups, medium portraits, overhead crafting shots, and split screens.
+- Use `assets/templates/scene-starter/cutout-kit.js` for die-cut cards, jagged dividers, sunbursts, and sunbeams.

@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -59,6 +60,7 @@ def main() -> None:
     parser.add_argument("--audio", default=None, help="Audio file (e.g. mix.wav) to mux into MP4")
     parser.add_argument("--srt", default=None, help="Optional .srt subtitle file")
     parser.add_argument("--burn-subs", action="store_true", help="Burn --srt subtitles into video frames")
+    parser.add_argument("--png-frames", action="store_true", help="Pipe lossless PNG frames instead of high-quality JPEG")
     parser.add_argument("--preview", action="store_true", help="Render 1 PNG still per scene midpoint instead of MP4")
     parser.add_argument("--out", default="build/final_video.mp4", help="Output MP4 path (or folder when --preview)")
     args = parser.parse_args()
@@ -116,11 +118,12 @@ def main() -> None:
                 out_mp4 = Path(args.out).resolve()
                 out_mp4.parent.mkdir(parents=True, exist_ok=True)
                 total_frames = max(1, int(round(total_dur * args.fps)))
+                frame_codec = "png" if args.png_frames else "mjpeg"
 
                 cmd = [
                     ffmpeg, "-y",
                     "-f", "image2pipe",
-                    "-vcodec", "png",
+                    "-vcodec", frame_codec,
                     "-r", str(args.fps),
                     "-i", "-",
                 ]
@@ -142,29 +145,40 @@ def main() -> None:
                     "-profile:v", "high",
                     "-pix_fmt", "yuv420p",
                     "-movflags", "+faststart",
-                    "-preset", "medium",
+                    "-preset", "fast",
                     "-crf", "18",
                 ])
                 if args.audio:
                     cmd.extend(["-c:a", "aac", "-b:a", "192k", "-shortest"])
                 cmd.append(str(out_mp4))
 
-                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-                assert proc.stdin is not None
-                for frame_idx in range(total_frames):
-                    t = frame_idx / args.fps
-                    page.evaluate("(t) => window.__videoDirector.stepTo(t)", t)
-                    png_bytes = page.screenshot(type="png")
-                    proc.stdin.write(png_bytes)
-                    if frame_idx % args.fps == 0 or frame_idx == total_frames - 1:
-                        print(f"[capture] frame {frame_idx + 1}/{total_frames} (t={t:.2f}s)")
+                with tempfile.TemporaryFile() as err_file:
+                    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err_file)
+                    assert proc.stdin is not None
+                    for frame_idx in range(total_frames):
+                        t = frame_idx / args.fps
+                        page.evaluate("(t) => window.__videoDirector.stepTo(t)", t)
+                        img_bytes = (
+                            page.screenshot(type="png", animations="disabled")
+                            if args.png_frames
+                            else page.screenshot(type="jpeg", quality=92, animations="disabled")
+                        )
+                        try:
+                            proc.stdin.write(img_bytes)
+                        except BrokenPipeError:
+                            err_file.seek(0)
+                            stderr_out = err_file.read().decode("utf-8", errors="replace")
+                            raise SystemExit(f"FFmpeg closed pipe at frame {frame_idx + 1}:\n{stderr_out}")
+                        if frame_idx % args.fps == 0 or frame_idx == total_frames - 1:
+                            print(f"[capture] frame {frame_idx + 1}/{total_frames} (t={t:.2f}s)", flush=True)
 
-                proc.stdin.close()
-                stderr_out = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-                ret = proc.wait()
-                if ret != 0:
-                    raise SystemExit(f"FFmpeg encode failed ({ret}):\n{stderr_out}")
-                print(f"[capture] Rendered {total_frames} frames ({total_dur:.2f}s) -> {out_mp4}")
+                    proc.stdin.close()
+                    ret = proc.wait()
+                    if ret != 0:
+                        err_file.seek(0)
+                        stderr_out = err_file.read().decode("utf-8", errors="replace")
+                        raise SystemExit(f"FFmpeg encode failed ({ret}):\n{stderr_out}")
+                print(f"[capture] Rendered {total_frames} frames ({total_dur:.2f}s) -> {out_mp4}", flush=True)
 
             browser.close()
     finally:

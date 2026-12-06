@@ -47,11 +47,11 @@ When the user provides a script, confirm or apply sensible defaults for:
 Follow these 5 phases in order so audio, 3D timing, and video frames never drift out of sync.
 
 ### Phase 1: Script Breakdown -> `storyboard.json`
-Break the user's plain-text script into ordered scenes (`scene_01`, `scene_02`, ...).
-- Keep each scene 4–12 seconds of spoken narration (~10–30 words).
+Break the user's plain-text script into ordered scenes (`scene_01`, `scene_02`, ...) and visual shots (`shots[]`).
+- Keep each narration beat 4–12 seconds (~10–30 words), and split longer beats into **2–3 visual shots** (`shots[]`) so the camera cuts every **3–6 seconds** between close-ups, medium portraits, overhead crafting, split screens, and hero reveals.
+- Split each narration into **`caption_chunks[]`** (2–5 words per chunk, 1–2 lines max) for compact torn-paper caption strips.
 - For each scene, define:
-  - `id`, `narration` (exact spoken text), `visual_brief` (what appears/moves),
-  - `camera` (`from`, `to`, `targetFrom`, `targetTo`, `fov`, `easing`),
+  - `id`, `narration`, `caption_chunks`, `shots[]` (`framing`, `visual_brief`),
   - `sfx` (list of `{ "type": "paper_flap|whoosh|pop|chime|thud|sparkle", "offset": 0.2, "gain_db": -12 }`),
   - `ambient` (optional background bed: `wind`, `hum`, `none`).
 - See `references/storyboard-schema.md` for the exact JSON structure.

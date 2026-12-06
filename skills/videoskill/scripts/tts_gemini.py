@@ -8,6 +8,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import wave
@@ -35,7 +36,14 @@ def load_dotenv(start_dir: Path) -> None:
             return
 
 
-def synthesize_gemini_tts(text: str, api_key: str, model: str, voice: str, style_prompt: str | None) -> bytes:
+def synthesize_gemini_tts(
+    text: str,
+    api_key: str,
+    model: str,
+    voice: str,
+    style_prompt: str | None,
+    max_retries: int = 3,
+) -> bytes:
     """Call Gemini generateContent with responseModalities=['AUDIO'] and return raw PCM bytes."""
     prompt_text = f"{style_prompt}: {text}" if style_prompt else text
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -50,18 +58,25 @@ def synthesize_gemini_tts(text: str, api_key: str, model: str, voice: str, style
             },
         },
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        raise SystemExit(f"Gemini TTS HTTP {exc.code}: {body}") from exc
+    for attempt in range(max_retries + 1):
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            if exc.code == 429 and attempt < max_retries:
+                wait_s = 25 * (attempt + 1)
+                print(f"[tts] 429 rate limit hit; waiting {wait_s}s before retry {attempt + 1}/{max_retries}...")
+                time.sleep(wait_s)
+                continue
+            raise SystemExit(f"Gemini TTS HTTP {exc.code}: {body}") from exc
 
     candidates = data.get("candidates") or []
     for cand in candidates:
@@ -93,6 +108,8 @@ def main() -> None:
     parser.add_argument("--model", default=None, help="Gemini TTS model override")
     parser.add_argument("--style-prompt", default=None, help="Optional delivery instruction prefix")
     parser.add_argument("--pad", type=float, default=None, help="Padding seconds between scenes (default 0.45)")
+    parser.add_argument("--delay", type=float, default=22.0, help="Seconds to wait between API calls (default 22s for 3 RPM)")
+    parser.add_argument("--force", action="store_true", help="Regenerate WAVs even if they already exist")
     args = parser.parse_args()
 
     load_dotenv(Path.cwd())
@@ -111,6 +128,7 @@ def main() -> None:
 
     cursor = 0.25  # small leading breath before first voice
     manifest_scenes = []
+    api_calls_made = 0
 
     for idx, scene in enumerate(storyboard.get("scenes", []), start=1):
         sid = scene.get("id") or f"scene_{idx:02d}"
@@ -119,9 +137,18 @@ def main() -> None:
             raise SystemExit(f"Scene {sid!r} has empty narration.")
 
         wav_path = out_dir / f"{sid}.wav"
-        print(f"[tts] {sid} ({voice}): {narration[:60]}...")
-        pcm = synthesize_gemini_tts(narration, api_key, model, voice, args.style_prompt)
-        dur = write_wav(wav_path, pcm)
+        if wav_path.is_file() and wav_path.stat().st_size > 44 and not args.force:
+            with wave.open(str(wav_path), "rb") as wf:
+                dur = wf.getnframes() / wf.getframerate()
+            print(f"[tts] {sid}: cached ({dur:.2f}s) -> {wav_path.name}")
+        else:
+            if api_calls_made > 0 and args.delay > 0:
+                print(f"[tts] throttling {args.delay:.1f}s to respect RPM limit...")
+                time.sleep(args.delay)
+            print(f"[tts] {sid} ({voice}): {narration[:60]}...")
+            pcm = synthesize_gemini_tts(narration, api_key, model, voice, args.style_prompt)
+            dur = write_wav(wav_path, pcm)
+            api_calls_made += 1
 
         start_sec = round(cursor, 3)
         end_sec = round(cursor + dur + pad, 3)
