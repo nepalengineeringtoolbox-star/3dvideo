@@ -48,7 +48,7 @@ Follow these 5 phases in order so audio, 3D timing, and video frames never drift
 
 ### Phase 1: Script Breakdown -> `storyboard.json`
 Break the user's plain-text script into ordered narration beats (`scene_01`, `scene_02`, ...) and **3–4 second visual shots (`shots[]`)**.
-- **Strict 3–4s Visual Scene-Change Rule**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** (`capture_video.py` enforces this by default!). If a beat is 12 seconds long, split it into **3–4 distinct `shots[]`** with alternating camera framings (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`).
+- **Strict 3–4s Unique Visual Scene Rule**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** AND MUST have its **own unique `THREE.Group` / distinct visual setting & props** (camera-only cuts on the same static group are disallowed). Alternate camera framings (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`). `capture_video.py` enforces both shot duration and `window.__videoDirector.getUniqueSceneCount()`!
 - Split each narration into **`caption_chunks[]`** (2–5 words per chunk, 1–2 lines max) for compact torn-paper caption strips.
 - For each scene, define:
   - `id`, `narration`, `caption_chunks`, `shots[]` (`id`, `weight`, `framing`, `visual_brief`),

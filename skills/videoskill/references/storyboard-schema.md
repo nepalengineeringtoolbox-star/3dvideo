@@ -46,7 +46,7 @@
 ```
 
 ## Guidelines for High-Retention Reels
-1. **Strict 3–4 Second Visual Shot Pacing**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** (`capture_video.py` validates this automatically). Alternate `framing` between consecutive shots (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`) so no two back-to-back shots share the same framing.
+1. **Strict 3–4 Second Unique Scene Rule**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** AND MUST render a **unique `THREE.Group` / distinct visual setting & props** (never reuse the exact same static group with only a camera zoom/pan). Alternate `framing` between consecutive shots (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`). `capture_video.py` validates both duration and unique scene count automatically.
 2. **Single-Call Fast Energetic TTS (`--single-call`)**: Generate all narration in 1 Gemini API call (1 RPD!) with `--single-call` so you never hit free-tier daily limits while keeping 20+ visual scene cuts.
 3. **Phrase-Level Captions (`caption_chunks`)**: Split narration into **2–5 word chunks** (1–2 lines max) so each torn-paper caption strip stays compact and punchy.
 4. **SFX Restraint**: Keep 1–2 SFX cues per beat, `13–20 dB` below narration.

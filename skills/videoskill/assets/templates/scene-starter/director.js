@@ -37,6 +37,7 @@ export function createDirector({
   shadows = true,
   toneMapping = THREE.ACESFilmicToneMapping,
   exposure = 1.0,
+  uniqueSceneCount = null,
   onUpdate,
   onRender,
   onReset,
@@ -93,6 +94,7 @@ export function createDirector({
     stepTo,
     reset,
     getSize: () => ({ width, height }),
+    getUniqueSceneCount: () => uniqueSceneCount,
   };
 
   queueMicrotask(() => {

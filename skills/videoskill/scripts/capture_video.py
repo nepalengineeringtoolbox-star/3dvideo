@@ -132,6 +132,15 @@ def main() -> None:
             page.goto(url, wait_until="networkidle")
             page.wait_for_function("() => Boolean(window.__videoDirector && window.__videoDirector.ready)", timeout=30000)
 
+            if manifest and not args.preview and not args.allow_slow_cuts:
+                expected_shots = sum(len(sc.get("shots") or [1]) for sc in manifest.get("scenes", []))
+                unique_count = page.evaluate("() => window.__videoDirector.getUniqueSceneCount ? window.__videoDirector.getUniqueSceneCount() : null")
+                if unique_count is not None and unique_count < expected_shots:
+                    raise SystemExit(
+                        f"Unique scene validation failed: scene.js registered {unique_count} unique scenes, "
+                        f"but storyboard has {expected_shots} shots. Every 3-4s shot must have a unique 3D scene group."
+                    )
+
             if args.preview:
                 out_dir = Path(args.out).resolve()
                 out_dir.mkdir(parents=True, exist_ok=True)
