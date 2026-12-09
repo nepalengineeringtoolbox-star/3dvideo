@@ -1,96 +1,97 @@
 ---
 name: videoskill
 description: >-
-  Generate complete 3D animated MP4 videos from a plain-text narration or story script. Combines handcrafted pop-up
-  papercraft aesthetics (from xikhar/papercraft) with modern Three.js r186 rendering, shaders, lighting, and
-  post-processing (from CloudAI-X/threejs-skills). Includes Gemini TTS voiceover (.env GEMINI_API_KEY, selectable
-  voices), procedural sound effects, SRT/burned-in subtitles, and deterministic Playwright + FFmpeg frame-by-frame
-  capture in 16:9, 9:16, 1:1, or 4K.
+  Generate complete 3D animated MP4 videos from a plain-text narration or story script. Combines rich 3D stylized
+  characters, living 3D environments, dynamic multi-shot camera choreography, and 3D papercraft dioramas with
+  Gemini/ElevenLabs TTS voiceover, procedural SFX, word-by-word kinetic captions, and deterministic Playwright +
+  FFmpeg capture in 16:9, 9:16, 1:1, or 4K.
 license: MIT
 compatibility: >-
   Runs in any modern browser with Three.js r186 via CDN importmap. Scripts require Python 3.10+, Playwright
   (Chromium), and FFmpeg on PATH. Gemini TTS requires a GEMINI_API_KEY in .env.
 metadata:
   author: subashadhikari01-ops
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # VideoSkill — Script-to-3D-Video Director
 
-Turn any plain-text narration or story script into a deterministic, audio-synced 3D animated MP4 video.
-
-This skill merges two complementary systems:
-1. **Papercraft (`xikhar/papercraft`)**: Handcrafted pop-up diorama aesthetics — fibrous matte cardstock, cut edges with pale highlights, world-tinted soft shadows, tilt-shift macro lens, springy crease/hinge motion, and deterministic frame capture.
-2. **Three.js Skills (`CloudAI-X/threejs-skills`)**: Modern Three.js r186 architecture — PBR materials, custom GLSL/Node shaders, `EffectComposer` post-processing, procedural geometry, instancing, and camera choreography.
+Turn any plain-text narration or story script into a deterministic, audio-synced 3D animated MP4 video for Reels, Shorts, and YouTube storytelling/explainers.
 
 ---
 
 ## 1. Quick Decision Checklist (Before Building)
 
 When the user provides a script, confirm or apply sensible defaults for:
-- **Visual Style** (default `papercraft`):
-  - `papercraft` — Pop-up cardstock diorama, matte paper, tilt-shift lens, hinge animations (see `references/style-papercraft.md`).
-  - `pbr-cinematic` — Physically based materials, three-point/HDRI-style lighting, bloom & ACES Filmic tone mapping (see `references/style-threejs-presets.md`).
-  - `low-poly` — Faceted `flatShading`, crisp directional shadows, vibrant stylized palettes.
-  - `stylized-toon` — `MeshToonMaterial` with gradient maps, bold silhouettes, optional outline pass.
-  - `sci-fi-neon` — Dark atmospheric fog, emissive accents, `UnrealBloomPass`, volumetric-feel particle fields.
-- **Aspect Ratio & Resolution** (default `1080p` 16:9 @ 30fps):
+- **Visual Style** (5 core styles; default `stylized-3d`):
+  - `stylized-3d` *(Default)* — Rich 3D cel-shaded storytelling (`character-rig.js` + `environment-kit.js` + `camera-director.js`). Sculpted organic 3D characters with blinking/lip-sync faces and full joint hierarchy, living 3D terrain/trees/clouds/particles, and dynamic multi-shot camera cuts.
+  - `papercraft` — Handcrafted 3D pop-up cardstock diorama (`references/style-papercraft.md`). Fibrous matte paper, folded/slotted 3D props, world-tinted soft shadows, tilt-shift lens, and springy hinge motion.
+  - `pbr-cinematic` — Physically based 3D realism (`references/style-threejs-presets.md`). `MeshStandardMaterial`/`MeshPhysicalMaterial`, IBL (`PMREMGenerator`), `EffectComposer` bloom/vignette, satellite Earth & GeoJSON relief maps (`geo-map-kit.js`).
+  - `map-collage` — Engraved Natural Earth paper map collage (`references/style-map-collage.md`, `assets/map-collage/`). Flying camera on one engraved paper map, halftone cut-outs with scissor edges, marker ink, yellow paint sweeps, ransom-note letters, and word-cued animation.
+  - `cutout-history` — 2.5D ink-outlined documentary (`references/style-cutout-history.md`, `assets/cutout-history/`). Clean 2D cel-shaded vector sprites, articulated 2D cutout puppets, parallax horizons, seismograph ink rolls, deckle-edged sepia-to-color photo reveals, and dramatic cast-shadow halls.
+- **Aspect Ratio & Resolution** (default `1080p` 16:9 @ 30fps, or `9:16` / `reel` / `shorts` for vertical):
   - `1080p` (1920x1080), `720p` (1280x720), `4k` (3840x2160), `9:16` / `reel` / `shorts` (1080x1920), `1:1` / `square` (1080x1080).
-- **Gemini TTS Voice** (default `Kore`, configurable via `.env` or `--voice`):
-  - Prebuilt voices: `Kore`, `Puck`, `Charon`, `Fenrir`, `Aoede`, `Zephyr`, `Leda`, `Orus`.
-- **Subtitles** (default `.srt` generated; burned-in optional via `--burn-subs`).
+- **Captions**:
+  - `reels-pop` *(Default for Reels/Shorts)* — Word-by-word highlighted kinetic captions (`kinetic-captions.js`).
+  - `cinematic` — Clean bottom-center translucent subtitle pill (or `.srt` / `--burn-subs`).
+- **TTS Voiceover** (single API call always):
+  - **Gemini TTS** (`scripts/tts_gemini.py`, default `Kore`, `.env` `GEMINI_API_KEY`): `Kore`, `Puck`, `Charon`, `Fenrir`, `Aoede`, `Zephyr`, `Leda`, `Orus`.
+  - **ElevenLabs TTS** (`scripts/tts_elevenlabs.py`, `.env` `ELEVENLABS_API_KEY`, default `eleven_multilingual_v2`): Premade voices (`Adam`, `George`, `Callum`, `Charlie`, `Liam`, `Roger`, `Harry`, `Will`, `Rachel`, `Aria`, `Sarah`, `Alice`, `Matilda`, `Laura`, `River`) or any custom `voice_id`.
 
 ---
 
-## 2. End-to-End Director Workflow
+## 2. Quality Rules (Avoid Robotic Output!)
 
-Follow these 5 phases in order so audio, 3D timing, and video frames never drift out of sync.
+1. **No Flat Stick-Figure Characters**: Always use `createStylizedCharacter` (`character-rig.js`) or a `.glb` model (`loadGLBCharacter`). Drive `applyIdleBreathing`, `applyWalkCycle`, `applyPose`, and `setExpression(..., isSpeaking)` on every frame so characters blink, breathe, gesture, and lip-sync.
+2. **No Flat Gradient Canvas Backdrops**: Build real 3D depth with `createSkyDome`, `createTerrain`, `createDriftingClouds`, `createForestProps` (swaying trees), `createAtmosphereParticles`, and `createCinematicLighting` (key + hemisphere + rim light + `FogExp2`).
+3. **Dynamic Multi-Shot Camera**: Never leave the camera locked on a single static angle. Use `updateCameraDirector` + `buildMultiShotSequence` (`camera-director.js`) for wide -> medium -> close-up cuts, orbital arcs, FOV pulls, and organic handheld breathing.
+
+---
+
+## 3. End-to-End Director Workflow
 
 ### Phase 1: Script Breakdown -> `storyboard.json`
-Break the user's plain-text script into ordered narration beats (`scene_01`, `scene_02`, ...) and **3–4 second visual shots (`shots[]`)**.
-- **Strict 3–4s Unique Visual Scene Rule**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** AND MUST have its **own unique `THREE.Group` / distinct visual setting & props** (camera-only cuts on the same static group are disallowed). Alternate camera framings (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`). `capture_video.py` enforces both shot duration and `window.__videoDirector.getUniqueSceneCount()`!
-- Split each narration into **`caption_chunks[]`** (2–5 words per chunk, 1–2 lines max) for compact torn-paper caption strips.
-- For each scene, define:
-  - `id`, `narration`, `caption_chunks`, `shots[]` (`id`, `weight`, `framing`, `visual_brief`),
-  - `sfx` (list of `{ "type": "paper_flap|whoosh|pop|chime|thud|sparkle", "offset": 0.2, "gain_db": -12 }`),
-  - `ambient` (optional background bed: `wind`, `hum`, `none`).
-- See `references/storyboard-schema.md` for the exact JSON structure.
+Break the user's plain-text script into ordered scenes (`scene_01`, `scene_02`, ...), 4–12 seconds each (~10–30 words).
+- Define `id`, `narration`, `visual_brief`, `mood` (`golden`, `day`, `dusk`, `night`, `workshop`), `character` (`emotion`, `pose`), `shots` (or `camera`), and `sfx`.
+- See `references/storyboard-schema.md`.
 
-### Phase 2: Audio-First Timing (Chunked/Single-Call Gemini TTS + Procedural SFX)
+### Phase 2: Audio-First Timing (TTS + Procedural SFX)
 Audio drives video duration — **never guess scene lengths before generating TTS**.
-1. Ensure `.env` exists with `GEMINI_API_KEY=...` (copy from `.env.example` if missing).
-2. Generate the narration with `--chunks 3` (recommended for 60–90s scripts: prevents TTS line repetition while using only 3 RPD!) or `--single-call` (1 RPD for short <45s scripts):
+1. Generate per-scene voiceover WAVs and `audio_manifest.json`:
    ```bash
-   python scripts/tts_gemini.py storyboard.json --out-dir ./build/audio --voice Fenrir --chunks 3
+   python scripts/tts_gemini.py storyboard.json --out-dir ./build/audio --voice Kore
    ```
-   This writes `chunk_1.wav`–`chunk_3.wav` and `audio_manifest.json` containing each scene's exact `start_sec`, `duration_sec`, `end_sec`, `shots`, and `total_duration_sec`.
-3. Synthesize and mix SFX + voiceover into `mix.wav`:
+2. Synthesize and mix SFX + voiceover into `mix.wav`:
    ```bash
    python scripts/sfx_synth.py storyboard.json --manifest ./build/audio/audio_manifest.json --out ./build/audio/mix.wav
    ```
-4. Generate `subtitles.srt` (if subtitles are wanted):
+3. Generate `subtitles.srt` (if needed):
    ```bash
    python scripts/build_subtitles.py storyboard.json --manifest ./build/audio/audio_manifest.json --out ./build/subtitles.srt
    ```
-See `references/audio-and-subtitles.md` for voice descriptions, SFX recipes, and ducking settings.
+4. **Word/Segment Alignment (Recommended for Manual Voiceovers)**: Run local `faster-whisper` to extract exact spoken segment & word timestamps into `audio_manifest.json` so every 3D cut, label, and animation fires on the exact spoken word:
+   ```bash
+   python scripts/align_audio.py --manifest ./build/audio/audio_manifest.json --language ne --model small --srt-out ./build/subtitles.srt
+   ```
 
 ### Phase 3: Build the Deterministic 3D Scene
-1. Copy `assets/templates/scene-starter/` to your project directory (e.g., `./build/scene/`).
+1. Copy `assets/templates/scene-starter/` to `./build/scene/` (includes `director.js`, `pbr-pipeline.js`, `geo-map-kit.js`, `character-rig.js`, `environment-kit.js`, `camera-director.js`, `kinetic-captions.js`, and `scene.js`).
+   - Use `setupIBL` + `createPBRComposer` (`pbr-pipeline.js`) for documentary/Vox-grade HDRI reflections, bloom, vignette, and procedural PBR normal/roughness maps.
+   - Use `createSatelliteEarth` + `createExtrudedGeoJSONMap` (`geo-map-kit.js`) for real satellite Earth textures and extruded GeoJSON country borders.
    - If using `papercraft` style, also copy `assets/papercraft/` into `./build/scene/papercraft/`.
-2. Read `audio_manifest.json` (or embed its scene timings into `scene.js`) so every scene beat, hinge pop-up, particle burst, and camera move aligns with `[start_sec, end_sec]`.
-3. Implement `scene.js` against `director.js` (`window.__videoDirector`):
-   - **CRITICAL**: Never rely on wall-clock `Date.now()`, `performance.now()`, or `Math.random()` inside the animation loop. Use the deterministic `t` (seconds) passed to `onUpdate(t, dt, state)` and a seeded PRNG (`mulberry32`).
-   - Use `references/camera-and-motion.md` for smooth cubic/quintic camera glides and `papercraft` springy hinge curves.
+2. Use `computeFramedShot(object3D, camera, ...)` (`camera-director.js`) so objects are mathematically framed via `Box3` and never clip out of frame.
+3. Use `createSatelliteReliefMap` (`geo-map-kit.js`) for documentary satellite-relief maps with glowing GeoJSON borders, and `createStudyDeskEnvironment` / `createCourtyardEnvironment` (`environment-kit.js`) for grounded physical environments.
+4. **CRITICAL**: Never use `Date.now()`, `performance.now()`, or `Math.random()` inside `onUpdate`. Use deterministic `t` and `mulberry32(seed)`.
 
-### Phase 4: Keyframe Preview & Visual Check
-Before rendering hundreds of frames, render 1 still per scene midpoint to inspect framing, lighting, and readability:
+### Phase 4: Keyframe Preview & Multi-Cut Framing Audit
+Render 1 still per scene midpoint (plus `--times t1,t2,...` to audit every camera cut!) to inspect framing, lighting, and readability:
 ```bash
 python scripts/capture_video.py ./build/scene --manifest ./build/audio/audio_manifest.json --preview --out ./build/preview
+python scripts/capture_video.py ./build/scene --preview --times 2,10,25,45,80 --out ./build/audit
 ```
-Inspect the generated PNGs in `./build/preview/`. Fix any clipped geometry, dark lighting, or awkward framing before rendering the full video.
+Inspect the generated PNGs in `./build/preview/`. Fix any clipped geometry, dark faces, or awkward framing before rendering the full video.
 
 ### Phase 5: Deterministic Full MP4 Render
-Render every frame on the fixed clock and mux `mix.wav` (and optional subtitles):
 ```bash
 python scripts/capture_video.py ./build/scene \
   --manifest ./build/audio/audio_manifest.json \
@@ -99,13 +100,15 @@ python scripts/capture_video.py ./build/scene \
   --audio ./build/audio/mix.wav \
   --out ./build/final_video.mp4
 ```
-Add `--srt ./build/subtitles.srt --burn-subs` to burn captions directly into the video, or keep `--srt` separate for soft subtitles.
+Use `--size 9:16` for Reels/Shorts, and add `--srt ./build/subtitles.srt --burn-subs` if you want burned-in `.srt` subtitles instead of `kinetic-captions.js`.
 
 ---
 
-## 3. Reference Index
-- `references/storyboard-schema.md` — JSON schema for breaking scripts into timed 3D scenes & SFX cues.
-- `references/style-papercraft.md` — Pop-up cardstock rules, palettes, lighting, tilt-shift, and `paperkit-3d.js` APIs.
-- `references/style-threejs-presets.md` — Modern Three.js r186 presets (`pbr-cinematic`, `low-poly`, `stylized-toon`, `sci-fi-neon`).
-- `references/camera-and-motion.md` — Deterministic `director.js` contract, seeded randomness, easing, and camera paths.
-- `references/audio-and-subtitles.md` — Gemini TTS voice guide, procedural SFX types, FFmpeg mixing, and SRT formatting.
+## 4. Reference Index
+- `references/storyboard-schema.md` — JSON schema for timed 3D scenes, character emotions/poses, multi-shot camera, & SFX cues.
+- `references/style-threejs-presets.md` — `stylized-3d` and `pbr-cinematic` rendering, character rigs, and lighting presets.
+- `references/style-papercraft.md` — `papercraft` 3D diorama cardstock rules, lighting, tilt-shift, and `paperkit-3d.js` APIs.
+- `references/style-cutout-history.md` — `cutout-history` 2.5D ink-outlined documentary style, cutout puppets, parallax horizons, and sepia-to-color reveals.
+- `references/style-map-collage.md` — `map-collage` engraved Natural Earth paper map, halftone cut-outs, `cue(beat, word)`, and `sheet.py` QC workflow.
+- `references/camera-and-motion.md` — Multi-shot `camera-director.js`, handheld breathing, character animation, and determinism rules.
+- `references/audio-and-subtitles.md` — Gemini/ElevenLabs TTS voice guide, procedural SFX types, FFmpeg mixing, and SRT formatting.
