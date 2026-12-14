@@ -1,52 +1,63 @@
-# Storyboard Schema (Multi-Shot & Phrase-Chunked)
+# Storyboard Schema
 
-`storyboard.json` is the contract between the plain-text script, Gemini TTS, procedural SFX, and the Three.js `scene.js`.
+`storyboard.json` is the contract between the plain-text script, Gemini/ElevenLabs TTS, procedural SFX, and the Three.js `scene.js`.
 
 ## Structure
 
 ```json
 {
-  "title": "How Band-Aid Was Invented",
-  "style": "papercraft",
+  "title": "How Volcanoes Shape Islands",
+  "style": "stylized-3d",
+  "captions": "reels-pop",
   "aspect": "9:16",
   "fps": 30,
-  "voice": "Puck",
-  "pad_between_scenes_sec": 0.45,
+  "voice": "Kore",
+  "pad_between_scenes_sec": 0.4,
+  "ambient": {
+    "type": "wind",
+    "gain_db": -26
+  },
   "scenes": [
     {
       "id": "scene_01",
-      "narration": "औंला काटिँदा झट्टै टाँसिने यो सानो ब्यान्डेज एक श्रीमान्‌को मायाले बनेको हो।",
-      "highlights": ["ब्यान्डेज", "मायाले"],
-      "caption_chunks": [
-        { "text": "औंला काटिँदा", "highlights": ["औंला"] },
-        { "text": "यो सानो ब्यान्डेज", "highlights": ["ब्यान्डेज"] },
-        { "text": "श्रीमान्‌को मायाले बनेको हो", "highlights": ["मायाले"] }
-      ],
+      "narration": "Every great discovery begins with a single step into an unknown world.",
+      "visual_brief": "Hero walks along a sunlit 3D forest path; golden dust motes drift through swaying trees.",
+      "mood": "golden",
+      "character": {
+        "emotion": "determined",
+        "pose": "walk"
+      },
       "shots": [
         {
-          "id": "shot_01a",
-          "weight": 0.5,
-          "framing": "closeup",
-          "visual_brief": "Close-up die-cut paper hand with Band-Aid; warm sunbeams; blurred kitchen."
+          "split": 0.0,
+          "from": [-2.6, 1.8, 6.2],
+          "to": [-0.6, 1.3, 4.4],
+          "targetFrom": [0, 1.1, 0],
+          "targetTo": [0, 1.25, 0],
+          "fovFrom": 42,
+          "fovTo": 36,
+          "orbitDeg": 12
         },
         {
-          "id": "shot_01b",
-          "weight": 0.5,
-          "framing": "medium",
-          "visual_brief": "Warm living room portrait of husband and wife jointed puppets."
+          "split": 0.55,
+          "from": [1.2, 1.4, 2.8],
+          "to": [0.3, 1.45, 2.0],
+          "targetFrom": [0, 1.35, 0],
+          "targetTo": [0, 1.4, 0],
+          "fovFrom": 34,
+          "fovTo": 29
         }
       ],
       "sfx": [
-        { "type": "paper_flap", "offset": 0.15, "gain_db": -13 },
-        { "type": "pop", "offset": 2.5, "gain_db": -14 }
+        { "type": "whoosh", "offset": 0.1, "gain_db": -16 }
       ]
     }
   ]
 }
 ```
 
-## Guidelines for High-Retention Reels
-1. **Strict 3–4 Second Unique Scene Rule**: Every visual shot in `shots[]` MUST be **<= 4.0 seconds** AND MUST render a **unique `THREE.Group` / distinct visual setting & props** (never reuse the exact same static group with only a camera zoom/pan). Alternate `framing` between consecutive shots (`closeup` → `medium` → `overhead` → `split` → `wide` → `hero-sunburst`). `capture_video.py` validates both duration and unique scene count automatically.
-2. **Single-Call Fast Energetic TTS (`--single-call`)**: Generate all narration in 1 Gemini API call (1 RPD!) with `--single-call` so you never hit free-tier daily limits while keeping 20+ visual scene cuts.
-3. **Phrase-Level Captions (`caption_chunks`)**: Split narration into **2–5 word chunks** (1–2 lines max) so each torn-paper caption strip stays compact and punchy.
-4. **SFX Restraint**: Keep 1–2 SFX cues per beat, `13–20 dB` below narration.
+## Guidelines
+1. **Core Styles**: Set `"style"` to `"stylized-3d"` (default), `"pbr-cinematic"`, `"papercraft"`, `"paper-puppet"`, `"cutout-history"`, or `"map-collage"`.
+2. **Multi-Shot Camera**: Use `shots[]` (or `buildMultiShotSequence` in `camera-director.js`) so scenes cut dynamically between wide establishing, medium tracking, and close-up angles.
+3. **Expressive Characters & Grounded Motion**: Specify `character.emotion` (`neutral`, `happy`, `sad`, `worried`, `surprised`, `determined`, `angry`, `thoughtful`) and `character.pose` (`idle`, `walk`, `speak_explain`, `wave`, `point`, `pray`, `carry_yoke`, `celebrate`, `think`), plus optional `walkFrom` / `walkTo` coordinates for foot-grounded 2-bone IK walks.
+4. **SFX Restraint**: Use 1–2 SFX cues per scene, kept `14–20 dB` below narration.

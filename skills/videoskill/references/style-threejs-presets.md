@@ -1,44 +1,21 @@
-# Style Reference: Three.js r186 Presets (`CloudAI-X/threejs-skills`)
+# Style Reference: 3D Stylized & PBR Cinematic (`stylized-3d` / `pbr-cinematic`)
 
-Use these presets when `style` is not `"papercraft"`. All presets use Three.js `r186` ES modules via CDN importmap.
+VideoSkill standardizes on Three.js `r186` ES modules via CDN importmap.
 
-## Importmap Pattern (Three.js r186)
-```html
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
-  }
-}
-</script>
-```
+## Preset 1: `stylized-3d` (Default — Upgraded Cel-Shaded Storytelling)
+Best for character-driven stories, mythology, history, Reels/Shorts, and educational narratives.
+- **Characters**: `createStylizedCharacter({ style: 'stylized-3d', ... })` (`character-rig.js` + `character-mesh.js`) uses continuous `SkinnedMesh` skeleton geometry (seamless torso, neck, sleeves, forearms, and legs), smooth-stepped `MeshToonMaterial` with Fresnel rim (`getToonGradient()`), anatomically sculpted head with recessed eye sockets, radial iris textures, lash arcs, sculpted swept hair locks, articulated beveled hands/fingers, sculpted shoes, and soft ground contact shadows (`createContactShadow`).
+- **Natural Animation**: Always drive characters with `animateCharacterTimeline` + `applyGroundedWalk` (`walkFrom` / `walkTo`) so pose changes blend seamlessly and feet plant without sliding.
+- **Living Environment**: Use `environment-kit.js` (`createSkyDome`, `createTerrain`, `createInstancedGrass`, `createForestProps` with forked limbs & traveling wind gusts, `createDriftingClouds`, `createWaterSurface`, and `createAtmosphereParticles`).
+- **Lighting & Lens**: `createCinematicLighting(scene, { mood })` + subtle `setupIBL` + `createPBRComposer` (subtle `DofBokehShader` rack-focus, bloom, vignette, film grain).
 
----
-
-## Preset 1: `pbr-cinematic`
-Best for product explainers, space/astronomy, architecture, and realistic visualizations.
-- **Renderer**: `THREE.ACESFilmicToneMapping`, `toneMappingExposure = 1.05`, `PCFSoftShadowMap`.
-- **Materials**: `MeshStandardMaterial` / `MeshPhysicalMaterial` (`roughness`, `metalness`, `clearcoat`, procedural `CanvasTexture` normal/roughness maps).
-- **Lighting**: Warm key `DirectionalLight` (casts 2048x2048 shadow), cool `HemisphereLight` sky/ground bounce, subtle rim `DirectionalLight` from behind to separate silhouettes.
-- **Post-Processing**: `EffectComposer` + `RenderPass` + subtle `UnrealBloomPass` (threshold `0.85`, strength `0.35`, radius `0.4`) + `OutputPass`.
-
-## Preset 2: `low-poly`
-Best for geography, history, explainer stories, and playful world-building.
-- **Geometry**: `IcosahedronGeometry`, `ConeGeometry`, `CylinderGeometry`, `ExtrudeGeometry` with `flatShading: true`.
-- **Materials**: `MeshStandardMaterial({ flatShading: true, roughness: 0.78, metalness: 0.05 })`.
-- **Lighting**: Bright key + soft hemisphere fill + `FogExp2` matching the horizon color for atmospheric depth.
-- **Motion**: Snappy ease-out scale/pop-in, gentle floating bob (`Math.sin(t * freq + phase)`).
-
-## Preset 3: `stylized-toon`
-Best for character-driven stories, educational animations, and comic/anime aesthetics.
-- **Materials**: `MeshToonMaterial` with a 3-step or 4-step `DataTexture` gradient map (`NearestFilter`) for crisp cel-shaded bands.
-- **Outlines**: Inverted-hull outline mesh (`BackSide` dark material scaled `1.03x`) on hero props.
-- **Lighting**: Strong single `DirectionalLight` + minimal `AmbientLight` so shadow bands stay sharp and readable.
-
-## Preset 4: `sci-fi-neon`
-Best for tech, AI, data, cybersecurity, and futuristic narratives.
-- **Environment**: Deep `#050814` background + `FogExp2('#050814', 0.025)`.
-- **Materials**: Dark matte metallic surfaces (`roughness: 0.35, metalness: 0.8`) paired with high-emissive accent strips/wires (`emissiveIntensity: 2.0`).
-- **Post-Processing**: `EffectComposer` + `UnrealBloomPass` (threshold `0.6`, strength `0.75`, radius `0.55`).
-- **Particles**: `THREE.Points` or `InstancedMesh` glowing data nodes moving deterministically along spline paths (`CatmullRomCurve3`).
+## Preset 2: `pbr-cinematic` (Explainers, Tech & Realistic Visuals)
+Best for science/tech explainers, architecture, globes/maps, and photoreal character or product visualization.
+- **Renderer**: `THREE.ACESFilmicToneMapping`, `PCFSoftShadowMap`, `setupIBL(renderer, scene, { hdriUrl })` supporting `.hdr` (`RGBELoader`) / `.exr` (`EXRLoader`) with `RoomEnvironment` fallback.
+- **Materials**:
+  - Characters use `MeshPhysicalMaterial` (`sheen` skin warmth & fabric weave, `clearcoat` glossy eyes) with tileable Sobel tangent-space normal maps (`createProceduralPBRMaps`).
+  - Props & environments support `'rock'`, `'brushed_brass'`, `'wood'`, `'water'`, `'snow'`, `'skin'`, `'fabric'`, `'bark'`, and `'plaster'` procedural normal/roughness maps.
+- **Hybrid Realistic `.glb` / Mixamo Workflow**:
+  - Drop local rigged `.glb` characters (e.g. Mixamo / Ready Player Me / Blender exports) and animation `.glb` clips into `./assets/` and load via `await loadGLBCharacter('./hero.glb', { extraClips: { walk: './walk.glb', talk: './talk.glb' }, boneOverlay: { head: 'mixamorigHead' } })`.
+  - Pass `clipTimeline` into `char.stepAnimation(t, { clipTimeline, isSpeaking, scene })` for deterministic crossfaded animation plus automatic procedural blinking, saccades, and head emphasis.
+- **Post-Processing**: `createPBRComposer(renderer, scene, camera, w, h, { dof: true, ... })` chains `RenderPass` -> `DofBokehShader` -> `UnrealBloomPass` -> `FilmGradeShader` (chromatic aberration + vignette + grain) -> `OutputPass`. Pass `focusPoint` from `updateCameraDirector` every frame.

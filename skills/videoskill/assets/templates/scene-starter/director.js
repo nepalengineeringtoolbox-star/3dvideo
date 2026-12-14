@@ -1,4 +1,13 @@
 import * as THREE from 'three';
+import {
+  smootherstep,
+  easeOutExpo,
+  fbm1D,
+  evalSpringTrack,
+  checkSceneContinuity,
+} from './motion-physics.js';
+
+export { smootherstep, easeOutExpo, fbm1D, evalSpringTrack, checkSceneContinuity };
 
 /**
  * Deterministic PRNG (Mulberry32) so scattered props, stars, and particles
@@ -37,13 +46,13 @@ export function createDirector({
   shadows = true,
   toneMapping = THREE.ACESFilmicToneMapping,
   exposure = 1.0,
-  uniqueSceneCount = null,
   onUpdate,
   onRender,
   onReset,
 }) {
   const params = new URLSearchParams(location.search);
   const isCapture = params.has('capture');
+  const quality = params.get('quality') || 'balanced'; // 'balanced' | 'ultra'
   const sizeStr = params.get('size');
   let width = window.innerWidth;
   let height = window.innerHeight;
@@ -88,13 +97,30 @@ export function createDirector({
     stepTo(0);
   }
 
+  let continuityEvaluator = null;
+
   window.__videoDirector = {
     ready: false,
     totalDuration,
     stepTo,
     reset,
     getSize: () => ({ width, height }),
-    getUniqueSceneCount: () => uniqueSceneCount,
+    getQuality: () => quality,
+    registerContinuityEvaluator: (fn) => { continuityEvaluator = fn; },
+    checkContinuity: (opts = {}) => {
+      if (continuityEvaluator) {
+        return checkSceneContinuity(continuityEvaluator, { duration: totalDuration, ...opts });
+      }
+      // Fallback: sample camera state directly across timeline
+      return checkSceneContinuity((sampleT) => {
+        stepTo(sampleT);
+        return {
+          pos: [camera.position.x, camera.position.y, camera.position.z],
+          rot: [camera.rotation.x, camera.rotation.y, camera.rotation.z],
+          fov: camera.fov,
+        };
+      }, { duration: totalDuration, ...opts });
+    },
   };
 
   queueMicrotask(() => {

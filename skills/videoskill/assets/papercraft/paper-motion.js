@@ -356,3 +356,68 @@ export class WalkField {
     return end({});
   }
 }
+
+/**
+ * Deterministic 1D C1 noise for organic tripod breathing, puppet sway, and micro-motion.
+ * Stateless across random-access frame captures and parallel workers.
+ */
+export function organicDrift(t, seed = 101, octaves = 3) {
+  const hash = (i, s) => {
+    let n = Math.imul(i | 0, 374761393) + Math.imul(s | 0, 668265263);
+    n = (n ^ (n >>> 13)) >>> 0;
+    n = Math.imul(n, 1274126177) >>> 0;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  let sum = 0;
+  let amp = 0.55;
+  let freq = 1;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    const x = t * freq;
+    const i = Math.floor(x);
+    const f = x - i;
+    const u = f * f * (3 - 2 * f);
+    const a = hash(i, seed + o * 97) * 2 - 1;
+    const b = hash(i + 1, seed + o * 97) * 2 - 1;
+    sum += amp * (a + (b - a) * u);
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2.07;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+
+/**
+ * Analytical closed-form damped spring step response (0 -> 1 over elapsed >= 0).
+ * Safe for random-access Playwright chunks because it requires zero prior frame history.
+ */
+export function springStep(elapsed, { hz = 2.2, zeta = 0.56, initialVelocity = 0 } = {}) {
+  if (elapsed <= 0) return 0;
+  const w = 2 * Math.PI * Math.max(0.1, hz);
+  if (zeta < 0.995) {
+    const wd = w * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-zeta * w * elapsed);
+    const b = (zeta * w - initialVelocity) / wd;
+    const val = 1 - decay * (Math.cos(wd * elapsed) + b * Math.sin(wd * elapsed));
+    return decay < 1e-4 ? 1 : val;
+  }
+  if (zeta <= 1.005) {
+    const decay = Math.exp(-w * elapsed);
+    const val = 1 - decay * (1 + (w - initialVelocity) * elapsed);
+    return decay < 1e-4 ? 1 : val;
+  }
+  const sq = Math.sqrt(zeta * zeta - 1);
+  const r1 = -w * (zeta - sq);
+  const r2 = -w * (zeta + sq);
+  const c1 = (initialVelocity + r2) / (r1 - r2);
+  const c2 = -1 - c1;
+  return 1 + c1 * Math.exp(r1 * elapsed) + c2 * Math.exp(r2 * elapsed);
+}
+
+/**
+ * Spring-overshoot helper for hinge pop-ups & cut-paper arrivals at time `t` starting at `startT`.
+ */
+export function springOvershoot(t, startT = 0, { hz = 1.9, zeta = 0.52 } = {}) {
+  return springStep(t - startT, { hz, zeta });
+}
+

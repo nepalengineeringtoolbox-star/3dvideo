@@ -1,78 +1,154 @@
 import * as THREE from 'three';
-import { createDirector, easeInOutCubic, easeOutBack, mulberry32 } from './director.js';
+import { createDirector } from './director.js';
+import {
+  createStylizedCharacter,
+  animateCharacterTimeline,
+} from './character-rig.js';
+import {
+  createSkyDome,
+  createCinematicLighting,
+  createTerrain,
+  createDriftingClouds,
+  createForestProps,
+  createInstancedGrass,
+  createAtmosphereParticles,
+} from './environment-kit.js';
+import { setupIBL, createPBRComposer } from './pbr-pipeline.js';
+import { updateCameraDirector, buildMultiShotSequence } from './camera-director.js';
+import { createKineticCaptions } from './kinetic-captions.js';
 
-// Example starter scene demonstrating deterministic timing & camera choreography.
-// Replace with your storyboard's audio_manifest.json timings and 3D world.
-const TOTAL_DURATION = 8.0;
+const SCENES = [
+  {
+    id: 'scene_01',
+    start_sec: 0,
+    end_sec: 5.0,
+    narration: 'Every great story begins with a single step into an unknown world.',
+    emotion: 'determined',
+    pose: 'walk',
+    walkFrom: [0, 0, -2.2],
+    walkTo: [0, 0, 0.2],
+  },
+  {
+    id: 'scene_02',
+    start_sec: 5.0,
+    end_sec: 10.0,
+    narration: 'With expressive characters and living worlds, every frame feels alive.',
+    emotion: 'happy',
+    pose: 'speak_explain',
+  },
+];
 
-const { scene, camera } = createDirector({
+const TOTAL_DURATION = 10.0;
+
+const { width: initW, height: initH } = (() => {
+  const p = new URLSearchParams(location.search);
+  const s = p.get('size');
+  if (s && /^\d+x\d+$/i.test(s)) {
+    const [w, h] = s.toLowerCase().split('x').map(Number);
+    return { width: w, height: h };
+  }
+  return { width: window.innerWidth, height: window.innerHeight };
+})();
+
+let composerApi = null;
+
+const { scene, camera, renderer } = createDirector({
   totalDuration: TOTAL_DURATION,
-  fov: 30,
-  background: '#e9e2d0',
-  onUpdate: updateScene,
+  fov: 38,
+  background: '#1e3a8a',
+  onUpdate,
+  onRender: () => {
+    if (composerApi) composerApi.render();
+    else renderer.render(scene, camera);
+  },
+  onReset,
 });
 
-// Lighting
-const hemi = new THREE.HemisphereLight('#fff8eb', '#8c7d6b', 0.85);
-scene.add(hemi);
+// Subtle IBL + Bokeh DoF + Bloom + Film Grade
+setupIBL(renderer, scene, { intensity: 0.45 });
+composerApi = createPBRComposer(renderer, scene, camera, initW, initH, {
+  bloomStrength: 0.18,
+  dof: { enabled: true, focusDistance: 4.5, focalRange: 5.5, maxBlur: 3.4 },
+});
 
-const key = new THREE.DirectionalLight('#ffdfb0', 2.4);
-key.position.set(14, 22, 12);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.camera.near = 1;
-key.shadow.camera.far = 80;
-const d = 18;
-key.shadow.camera.left = -d;
-key.shadow.camera.right = d;
-key.shadow.camera.top = d;
-key.shadow.camera.bottom = -d;
-scene.add(key);
+// 1. Living 3D Environment
+scene.add(createSkyDome({ topColor: '#1e3a8a', horizonColor: '#fde68a', sunColor: '#fffbeb' }));
+createCinematicLighting(scene, { mood: 'golden', fogDensity: 0.011 });
+const terrain = createTerrain({ style: 'stylized-3d', seed: 101 });
+scene.add(terrain.mesh);
+const clouds = createDriftingClouds(scene, { count: 10, seed: 42 });
+const forest = createForestProps(scene, { count: 24, style: 'stylized-3d', heightAt: terrain.heightAt });
+const grass = createInstancedGrass(scene, { count: 1400, style: 'stylized-3d', heightAt: terrain.heightAt });
+const particles = createAtmosphereParticles(scene, { count: 120, color: '#fef08a' });
 
-// Ground
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(120, 120),
-  new THREE.MeshStandardMaterial({ color: '#dcd2bd', roughness: 0.95, metalness: 0.0 })
-);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
+// 2. Detailed 3D Articulated Character (crisp cel-shaded toon by default)
+const hero = createStylizedCharacter({
+  style: 'stylized-3d',
+  skinColor: '#e2a97e',
+  shirtColor: '#2563eb',
+  pantsColor: '#1e293b',
+  accentColor: '#f59e0b',
+  hairStyle: 'short',
+  scale: 1.0,
+  seed: 7,
+});
+scene.add(hero);
 
-// Sample animated props
-const rand = mulberry32(42);
-const pillars = [];
-const palette = ['#d96b43', '#4e7989', '#e2a944', '#6b8e63'];
-for (let i = 0; i < 6; i++) {
-  const h = 1.8 + rand() * 2.5;
-  const geo = new THREE.BoxGeometry(1.4, h, 1.4);
-  geo.translate(0, h / 2, 0);
-  const mat = new THREE.MeshStandardMaterial({
-    color: palette[i % palette.length],
-    roughness: 0.88,
-    metalness: 0.02,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set((i - 2.5) * 2.4, 0, (rand() - 0.5) * 3.0);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  pillars.push({ mesh, delay: 0.3 + i * 0.22 });
+// 3. Dynamic Multi-Shot Camera Choreography
+const isVertical = initH > initW;
+const shots = [
+  ...buildMultiShotSequence(0, 5.0, [0, 1.25, 0], isVertical),
+  ...buildMultiShotSequence(5.0, 10.0, [0, 1.3, 0.2], isVertical),
+];
+
+// 4. Reels / YouTube Kinetic Captions
+const captions = createKineticCaptions({
+  scenes: SCENES,
+  mode: 'reels-pop',
+  accentColor: '#facc15',
+});
+
+function onReset() {
+  hero.position.set(0, 0, -2.2);
+  hero.rotation.set(0, 0, 0);
 }
 
-function updateScene(t) {
-  // Deterministic pop-up rise per pillar
-  for (const p of pillars) {
-    const u = Math.max(0, Math.min(1, (t - p.delay) / 0.9));
-    const k = easeOutBack(u, 1.35);
-    p.mesh.scale.set(1, Math.max(0.001, k), 1);
+function onUpdate(t) {
+  clouds.update(t);
+  forest.update(t);
+  grass.update(t);
+  particles.update(t);
+
+  const active = animateCharacterTimeline(hero, SCENES, t, {
+    walkOpts: { groundHeightAt: terrain.heightAt },
+  });
+  if (active?.pose !== 'walk') {
+    hero.position.set(0, terrain.heightAt(0, 0.2), 0.2);
+    hero.rotation.y = 0;
   }
 
-  // Smooth camera glide
-  const camU = easeInOutCubic(t / TOTAL_DURATION);
-  camera.position.set(
-    THREE.MathUtils.lerp(-10, 10, camU),
-    THREE.MathUtils.lerp(11, 8.5, camU),
-    THREE.MathUtils.lerp(20, 16, camU)
-  );
-  camera.lookAt(0, 1.6, 0);
+  const camState = updateCameraDirector(camera, shots, t);
+  composerApi.update(t, { focusPoint: camState?.focusPoint });
+  captions.update(t);
 }
+
+// Register deterministic continuity audit (camera cuts are explicit shot boundaries)
+const shotCuts = shots.slice(1).map((s) => s.start);
+window.__videoDirector.registerContinuityEvaluator((sampleT) => {
+  onUpdate(sampleT);
+  const rig = hero.userData.rig;
+  return {
+    pos: [camera.position.x, camera.position.y, camera.position.z],
+    fov: camera.fov,
+    joints: {
+      heroZ: hero.position.z,
+      lShoulderX: rig.leftArm.shoulder.rotation.x,
+      rShoulderX: rig.rightArm.shoulder.rotation.x,
+      lHipX: rig.leftLeg.hip.rotation.x,
+      rHipX: rig.rightLeg.hip.rotation.x,
+    },
+  };
+});
+
+// Expose cuts helper for continuity check
+window.__videoDirectorCuts = shotCuts;

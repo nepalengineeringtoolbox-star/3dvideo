@@ -1,97 +1,55 @@
-# Style Guide: `cutout-history` (2.5D Ink-Outlined Documentary)
+# Style Guide: `cutout-history` (Dual-Layer Three.js + SVG + GSAP Documentary)
 
-Use `cutout-history` for historical storytelling, explainers, and Vox/documentary-style narratives featuring **clean 2D ink-outlined vector illustrations**, **2-tone cel shading**, **2.5D parallax depth planes**, and **articulated 2D cutout puppets**.
-
----
-
-## 1. Visual Rules & Palette
-
-- **Ink Outlines**: Always use refined deep indigo-charcoal ink outlines (`#231b2e`, `2.5–5px` on Canvas2D).
-- **2-Tone Cel Shading**: Pair one sunlit warm face with one cool jewel-toned shadow face (avoid muddy dark browns or pure black).
-- **Luminous, High-Clarity Documentary Palette** (`PALETTE` in `cutout-history-kit.js`):
-  - **Paper & Desk**: Parchment `#f7ebd2`, Cream `#fff9eb`, Wood Desk `#8c5a3c`
-  - **Architecture**: Terracotta `#e06d53`, Sunlit Coral `#f28b6b`, Sage Wall `#b7d1b5`, Ruby Crimson `#c93b3b`, Gold `#f4c430`, Turquoise `#2ec4b6`
-  - **Atmosphere**: Twilight Indigo `#3b2d70` → Magenta `#d94f70` → Coral `#ff8e6e` → Peach `#ffd28f`
+Use `cutout-history` for broadcast-grade animated documentaries (`1920x1080`, `60fps`) combining **Three.js WebGL 3D terrain & geological cross-sections** (`#webgl-canvas`) with **layered SVG Paubha/Thangka motifs, vector callouts, and bilingual labels** (`#svg-overlay`), synchronized to a single **GSAP Master Timeline**.
 
 ---
 
-## 2. Setup in `./build/scene/`
+## 1. Visual Architecture (The Dual-Layer Stack)
 
-Copy `assets/cutout-history/` into `./build/scene/cutout-history/` alongside `assets/templates/scene-starter/`.
-The starter `index.html` already maps `"cutout-history/": "./cutout-history/"`:
-
-```js
-import {
-  PALETTE,
-  createInkPlane,
-  setSepia,
-  createSeismographRoll,
-  createDeskBackdrop,
-  createDecklePhotoFrame,
-  createRoundGlassesProp,
-  createParallaxHorizon,
-  createWindowShadowHall,
-  createPagodaFacade,
-  createCutoutPuppet,
-} from 'cutout-history/cutout-history-kit.js';
-```
+Every scene renders inside a fixed `1920x1080` `#stage` container:
+1. **Bottom Layer (`#webgl-canvas` — Three.js):**
+   - Slope-aware 3D DEM terrain (`TerrainBuilder.js` with exposed rocky gorges on steep slopes and procedural micro-bump grain), GPU multi-wave `MeshPhysicalMaterial` water with analytical normals, contour isolines, extruded geological strata blocks (`StrataBlock.js` with sedimentary striation bump maps & `renderer.localClippingEnabled = true`), laser borehole drill, and jelly-bowl seismic wave vertex shader.
+   - **Lighting & Atmosphere:** Golden-hour directional key (`#ffdfa8`), cool hemisphere fill (`#4a6b8c`), `FogExp2`, and `EffectComposer` bloom + vignette (`createDocumentaryAtmosphere`).
+   - **Camera Grammar:** Continuous orbital drift, dolly push, or crane tilt with organic gimbal breathing (`animateCameraOrbit`) — never static.
+2. **Top Layer (`#svg-overlay` — `<svg viewBox="0 0 1920 1080">`):**
+   - Paubha/Thangka scrolls (`PaubhaScroll.js`), flat vector landmarks (`CutoutActors.js`), animated masked dashed telemetry callouts (`VectorCallouts.js`), compasses, depth comparison widgets, and `<defs>` filters (`SvgFilters.js`: `feTurbulence` paper grain, `feDropShadow`, `feGaussianBlur` gold/cyan glow).
 
 ---
 
-## 3. Signature Storytelling Devices
+## 2. Aesthetic & Color System
 
-### A. Seismograph / Ink Instrument Roll
-```js
-const seismo = createSeismographRoll();
-scene.add(seismo);
-// In onUpdate(t):
-seismo.userData.update(t);
-```
+### Palette A: Mythological / Historical (Paubha & Parchment Mode)
+- **Canvas/Scroll Base:** Aged Parchment (`#f2e6cf`), Deep Lapis Night (`#152842`)
+- **Accents:** Gold Leaf (`#e6b450`), Vermilion Red (`#b83b2a`), Turquoise (`#2a8c82`)
 
-### B. Tactile Desk + Deckle-Edged Photo → Sepia-to-Colorize Reveal
-```js
-const desk = createDeskBackdrop();
-const frame = createDecklePhotoFrame();
-const glasses = createRoundGlassesProp();
-const photoScene = createPagodaFacade(); // or any createInkPlane / puppet group
-
-setSepia(photoScene, 1.0); // Start in vintage sepia
-// Smoothly transition sepia -> full color as camera pushes in:
-// setSepia(photoScene, 1.0 - easeInOutCubic(u));
-```
-
-### C. 2.5D Layered Parallax Horizon + Minimal 2D FX
-```js
-const horizon = createParallaxHorizon({ mood: 'sunset' });
-scene.add(horizon);
-// In onUpdate(t):
-horizon.userData.update(t); // drifts clouds & flaps bird silhouettes
-```
-
-### D. Dramatic Window-Light Cast Silhouette Shadow
-```js
-const hall = createWindowShadowHall();
-const pm = createCutoutPuppet({ outfit: 'pm-regalia', scale: 2.0 });
-pm.position.set(-1.8, -2.5, 0.2);
-// In onUpdate(t):
-hall.userData.updateShadow(t);
-pm.userData.setIdleGesture(t);
-```
+### Palette B: Scientific / Modern / Geographical (Cartographic & Data Mode)
+- **3D Terrain:** Forest Canopy Green (`#2d4c2b`), Highland Ochre (`#8c6d46`), Himalayan Snow (`#f4f7fa`), Deep Basin Water (`#24496e`)
+- **Data Overlays & UI:** High-Contrast Cyan (`#38bdf8`), Alert Amber (`#f59e0b`), Off-White (`#f8fafc`), Charcoal Ink (`#1e293b`)
 
 ---
 
-## 4. Always-Alive Animation Rules (Mandatory)
+## 3. Setup in `./build/scene/`
 
-1. **Characters Always Animate Eyes, Hands & Breathing**:
-   - Every `createCutoutPuppet` includes a dedicated animated eye overlay (`eyeGroup` + `pupilMesh` for natural blinking & glancing), articulated wrist pivots (`handL`, `handR`), and chest breathing.
-   - Calling `puppet.userData.setWalkCycle(t)`, `puppet.userData.setIdleGesture(t)`, or `puppet.userData.update(t)` automatically drives all of these features every frame.
-2. **Skies Always Have Live Motion**:
-   - Every outdoor sky (`createParallaxHorizon`, `createPagodaFacade`, `createLandmark`, or custom skies) must include animated clouds, flapping flying birds, and/or drifting dust motes via `.userData.update(t)`.
-3. **Real-World Landmark Fidelity**:
-   - Whenever a script names a real-world structure (e.g., *Pashupatinath*, *Eiffel Tower*, *Singha Durbar*, *Taj Mahal*), **never substitute generic boxes**. Use `createLandmark(name)` (built-in: `'pashupatinath'`, `'eiffel-tower'`, `'singha-durbar'`) or author a custom `createInkPlane` silhouette matching the real-world proportions, roof tiers, arches, materials, and signature details.
+Copy `assets/cutout-history/` into `./build/scene/cutout-history/` and use `assets/cutout-history/template/index.html` + `scene.js` as your starting point:
+
+- `cutout-history/engine/MasterTimeline.js` — `MasterTimeline`, `EASE`, exposes `window.seekToFrame(frame, fps)` and `window.__videoDirector.stepTo(t)`, plus `addSfxCue(...)` (`scroll_unroll`, `water_rush`, `seismic_rumble`, `ui_pop`).
+- `cutout-history/three/TerrainBuilder.js` — `TerrainBuilder`, `createDocumentaryAtmosphere`, `animateCameraOrbit`.
+- `cutout-history/three/StrataBlock.js` — `StrataBlock` (layered sediment, borehole laser, seismic vertex shader).
+- `cutout-history/svg/SvgFilters.js` — `installSvgDefs`, `svgEl`, `PALETTE_A`, `PALETTE_B_SVG`.
+- `cutout-history/svg/PaubhaScroll.js` — `createPaubhaScroll` (lotus petals, Newar clouds, mandala, animated `<clipPath>` wooden rollers).
+- `cutout-history/svg/VectorCallouts.js` — `createCalloutPin`, `createCompassRose`, `createDepthComparisonWidget`.
+- `cutout-history/svg/CutoutActors.js` — `createPagodaVector` (with `morphToWireframe`).
+
+*(Legacy `cutout-history/cutout-history-kit.js` remains intact for backward compatibility.)*
 
 ---
 
-## 5. Custom Artwork Hooks
-
-For hero historical figures or bespoke landmarks, pass `customLayers` to `createCutoutPuppet` (`drawTorso(ctx, pw, ph, cfg)`, `drawHead(ctx, pw, ph, cfg)`) or build any custom 2.5D plane via `createInkPlane(w, h, drawFn)` — all planes automatically support `setSepia(obj, u)` and `setOpacity(obj, u)`.
+## 4. Recommended Render Settings
+```bash
+python scripts/capture_video.py ./build/scene \
+  --manifest ./build/audio/audio_manifest.json \
+  --size 1080p \
+  --fps 60 \
+  --audio ./build/audio/mix.wav \
+  --out ./build/final.mp4
+```

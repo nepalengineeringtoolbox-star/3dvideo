@@ -109,62 +109,141 @@ def synth_sfx(kind: str, duration: float = 0.8, seed: int = 42) -> list[float]:
             val = 0.6 * math.sin(2 * math.pi * base * t) + 0.25 * math.sin(2 * math.pi * base * 1.5 * t)
             out[i] = val * max(0.0, fade) * 0.45
 
-    elif kind == "knife_chop":
-        # Crisp wooden cutting board double-tap
-        for tap_t in (0.0, 0.22):
-            start_i = int(tap_t * SAMPLE_RATE)
-            for j in range(int(0.14 * SAMPLE_RATE)):
-                idx = start_i + j
-                if idx >= n:
-                    break
-                t = j / SAMPLE_RATE
-                env = math.exp(-t * 32.0) * min(1.0, t / 0.002)
-                wood = math.sin(2 * math.pi * 240.0 * t) * 0.55 + rng.uniform(-1.0, 1.0) * 0.45
-                out[idx] += wood * env * 0.75
-
-    elif kind == "stove_sizzle":
-        # High-frequency steam/pan sizzle with gentle swell
-        prev = 0.0
+    elif kind in ("bgm_melancholic_fast", "melancholic_fast"):
+        # Sad D-minor fast-beat (132 BPM) arpeggio + soft pulsing kick/sub
+        bpm = 132.0
+        beat_sec = 60.0 / bpm
+        sub_sec = beat_sec * 0.5  # 8th-note arpeggio
+        # D minor -> Bb major -> G minor -> A7 progression (Hz)
+        chords = [
+            (146.83, 220.00, 261.63, 349.23),  # Dm7
+            (116.54, 174.61, 220.00, 293.66),  # Bbmaj7
+            (98.00,  146.83, 196.00, 233.08),  # Gm7
+            (110.00, 164.81, 220.00, 277.18),  # A7
+        ]
         for i in range(n):
             t = i / SAMPLE_RATE
-            u = t / max(duration, 0.1)
-            env = math.sin(math.pi * u) ** 0.8
-            cur = rng.uniform(-1.0, 1.0)
-            hp = cur - prev * 0.75
-            prev = cur
-            out[i] = hp * env * 0.45
+            fade = min(1.0, t / 0.6) * min(1.0, (duration - t) / 0.8)
+            bar_idx = int(t / (beat_sec * 4.0)) % len(chords)
+            chord = chords[bar_idx]
+            step_idx = int(t / sub_sec) % len(chord)
+            step_t = t % sub_sec
+            beat_t = t % beat_sec
 
-    elif kind == "scissors_snip":
-        # Metallic double-snip transient
-        for snip_t in (0.0, 0.19):
-            start_i = int(snip_t * SAMPLE_RATE)
-            for j in range(int(0.11 * SAMPLE_RATE)):
-                idx = start_i + j
-                if idx >= n:
-                    break
-                t = j / SAMPLE_RATE
-                env = math.exp(-t * 42.0)
-                metal = math.sin(2 * math.pi * 2850.0 * t) * 0.4 + math.sin(2 * math.pi * 4320.0 * t) * 0.3 + rng.uniform(-1.0, 1.0) * 0.3
-                out[idx] += metal * env * 0.65
+            # Plucked melancholic arp
+            f_arp = chord[step_idx]
+            env_arp = math.exp(-step_t * 7.5) * min(1.0, step_t / 0.008)
+            arp = (math.sin(2 * math.pi * f_arp * t) + 0.35 * math.sin(4 * math.pi * f_arp * t)) * env_arp
 
-    elif kind == "bell_ding":
-        # Bright lightbulb "aha!" ping
+            # Warm low drone pad
+            pad = 0.55 * math.sin(2 * math.pi * (chord[0] * 0.5) * t)
+
+            # Soft fast-beat pulse every beat
+            kick_f = 92.0 * math.exp(-beat_t * 16.0) + 42.0
+            kick = math.sin(2 * math.pi * kick_f * beat_t) * math.exp(-beat_t * 13.0) * 0.55
+
+            out[i] = (arp * 0.42 + pad * 0.25 + kick * 0.45) * max(0.0, fade) * 0.65
+
+    elif kind in ("bgm_dramatic_curious", "dramatic_curious"):
+        # Cinematic, dramatic & curious C-minor documentary score (112 BPM):
+        # Rich detuned cello/brass drone + urgent ostinato + deep timpani boom + suspense tick
+        bpm = 112.0
+        beat_sec = 60.0 / bpm
+        sub_sec = beat_sec * 0.5
+        chords = [
+            (130.81, 196.00, 233.08, 311.13),  # Cm7
+            (103.83, 155.56, 196.00, 261.63),  # Abmaj7
+            (116.54, 174.61, 207.65, 293.66),  # Bb6
+            (98.00,  146.83, 196.00, 246.94),  # G (dramatic tension)
+        ]
+        lp_pad = 0.0
         for i in range(n):
             t = i / SAMPLE_RATE
-            env = math.exp(-t * 4.2) * min(1.0, t / 0.003)
-            out[i] = (math.sin(2 * math.pi * 1567.98 * t) * 0.7 + math.sin(2 * math.pi * 3135.96 * t) * 0.3) * env * 0.55
+            fade = min(1.0, t / 0.8) * min(1.0, (duration - t) / 1.0)
+            bar_idx = int(t / (beat_sec * 4.0)) % len(chords)
+            bar_t = t % (beat_sec * 4.0)
+            chord = chords[bar_idx]
+            step_idx = int(t / sub_sec) % len(chord)
+            step_t = t % sub_sec
+            beat_t = t % beat_sec
 
-    elif kind == "snap_stick":
-        # Paper peel zip + crisp adhesive pat
+            # Urgent mysterious ostinato (staccato string/marimba hybrid)
+            f_arp = chord[step_idx] * (2.0 if step_idx % 2 == 1 else 1.0)
+            env_arp = math.exp(-step_t * 10.5) * min(1.0, step_t / 0.004)
+            ost = (
+                0.70 * math.sin(2 * math.pi * f_arp * t)
+                + 0.35 * math.sin(4 * math.pi * f_arp * t)
+                + 0.18 * math.sin(6 * math.pi * f_arp * t)
+            ) * env_arp
+
+            # Rich detuned cello/brass drone (warm low-passed saw-like harmonics + sub)
+            f0 = chord[0] * 0.5
+            raw_pad = (
+                0.65 * math.sin(2 * math.pi * f0 * t)
+                + 0.45 * math.sin(2 * math.pi * (f0 * 1.004) * t)
+                + 0.35 * math.sin(2 * math.pi * (f0 * 2.0) * t)
+                + 0.22 * math.sin(2 * math.pi * (f0 * 3.0) * t)
+                + 0.12 * math.sin(2 * math.pi * (f0 * 4.0) * t)
+            )
+            lp_pad = lp_pad * 0.88 + raw_pad * 0.12
+            swell = 0.72 + 0.28 * math.sin(2 * math.pi * (t / (beat_sec * 8.0)))
+
+            # Dramatic timpani / taiko hit on beat 1 & 3 of each bar
+            boom = 0.0
+            if bar_t < beat_sec * 0.9 or (bar_t >= beat_sec * 2.0 and bar_t < beat_sec * 2.9):
+                bt_hit = bar_t if bar_t < beat_sec * 1.5 else bar_t - beat_sec * 2.0
+                hit_f = 95.0 * math.exp(-bt_hit * 12.0) + 42.0
+                boom = math.sin(2 * math.pi * hit_f * bt_hit) * math.exp(-bt_hit * 5.2) * 0.65
+
+            # Suspenseful clock-tick on every beat
+            tick_env = math.exp(-beat_t * 45.0) * min(1.0, beat_t / 0.002)
+            tick = math.sin(2 * math.pi * 1550.0 * beat_t) * tick_env * 0.18
+
+            out[i] = (ost * 0.36 + lp_pad * swell * 0.55 + boom + tick) * max(0.0, fade) * 0.72
+
+    elif kind == "scroll_unroll":
+        # Tactile parchment & wooden roller unroll
         lp = 0.0
         for i in range(n):
             t = i / SAMPLE_RATE
-            if t < 0.25:
-                lp = lp * 0.6 + rng.uniform(-1.0, 1.0) * 0.4
-                out[i] = lp * math.sin(math.pi * (t / 0.25)) * 0.55
-            elif t < 0.42:
-                dt = t - 0.25
-                out[i] = math.sin(2 * math.pi * 180.0 * dt) * math.exp(-dt * 28.0) * 0.8
+            env = math.sin(math.pi * min(1.0, t / max(0.05, duration))) ** 0.7
+            noise = rng.uniform(-1.0, 1.0)
+            lp = lp * 0.75 + noise * 0.25
+            wood_tick = math.sin(2 * math.pi * 165.0 * t) * math.exp(-((t % 0.08) * 35.0)) * 0.25
+            out[i] = (lp * 0.45 + wood_tick) * env * 0.75
+
+    elif kind == "water_rush":
+        # Filtered rushing water swell
+        lp1 = 0.0
+        lp2 = 0.0
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            env = math.sin(math.pi * min(1.0, t / max(0.1, duration))) ** 0.6
+            noise = rng.uniform(-1.0, 1.0)
+            lp1 = lp1 * 0.92 + noise * 0.08
+            lp2 = lp2 * 0.97 + lp1 * 0.03
+            lfo = 0.7 + 0.3 * math.sin(2 * math.pi * 2.2 * t)
+            out[i] = (lp1 * 0.55 + lp2 * 0.65) * lfo * env * 0.85
+
+    elif kind == "seismic_rumble":
+        # Deep sub-bass earthquake rumble + tectonic crackle
+        lp = 0.0
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            env = math.sin(math.pi * min(1.0, t / max(0.1, duration))) ** 0.5
+            sub = math.sin(2 * math.pi * (38.0 + 9.0 * math.sin(2 * math.pi * 1.3 * t)) * t)
+            sub2 = math.sin(2 * math.pi * 57.0 * t) * 0.5
+            noise = rng.uniform(-1.0, 1.0)
+            lp = lp * 0.95 + noise * 0.05
+            out[i] = (sub * 0.55 + sub2 * 0.3 + lp * 0.65) * env * 0.85
+
+    elif kind == "ui_pop":
+        # Crisp telemetry callout pop
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            f = 520.0 + 420.0 * math.exp(-t * 32.0)
+            env = math.exp(-t * 28.0) * min(1.0, t / 0.003)
+            out[i] = math.sin(2 * math.pi * f * t) * env * 0.55
 
     else:
         # Fallback soft click
@@ -204,32 +283,28 @@ def mix_audio(storyboard: dict, manifest: dict, out_path: Path, sfx_dir: Path) -
         stream_labels.append("[amb]")
         idx += 1
 
-    # Scene narration + SFX cues
-    single_call = bool(manifest.get("single_call"))
-    chunked = bool(manifest.get("chunked") or manifest.get("chunked_3"))
-    if single_call and manifest.get("single_audio_wav"):
-        inputs.extend(["-i", manifest["single_audio_wav"]])
-        filters.append(f"[{idx}:a]volume=1.0[vo_all]")
-        stream_labels.append("[vo_all]")
+    # Optional BGM bed
+    bgm = storyboard.get("bgm") or {}
+    bgm_type = bgm.get("type")
+    if bgm_type and bgm_type != "none":
+        bgm_wav = sfx_dir / f"_bgm_{bgm_type}.wav"
+        _write_mono_wav(bgm_wav, synth_sfx(f"bgm_{bgm_type}" if not str(bgm_type).startswith("bgm_") else bgm_type, total_dur))
+        gain_db = float(bgm.get("gain_db", -17))
+        inputs.extend(["-i", str(bgm_wav)])
+        filters.append(f"[{idx}:a]volume={gain_db}dB[bgm]")
+        stream_labels.append("[bgm]")
         idx += 1
 
+    # Scene narration + SFX cues
     sb_scenes = {s.get("id"): s for s in storyboard.get("scenes", [])}
     for s_idx, m_scene in enumerate(manifest.get("scenes", []), start=1):
         sid = m_scene["id"]
-        if chunked:
-            if m_scene.get("chunk_start_sec") is not None:
-                c_ms = int(round(float(m_scene["chunk_start_sec"]) * 1000))
-                inputs.extend(["-i", m_scene["wav"]])
-                filters.append(f"[{idx}:a]adelay={c_ms}|{c_ms},volume=1.0[vo_c{s_idx}]")
-                stream_labels.append(f"[vo_c{s_idx}]")
-                idx += 1
-        elif not single_call:
-            start_ms = int(round(float(m_scene["start_sec"]) * 1000))
-            inputs.extend(["-i", m_scene["wav"]])
-            lbl = f"[vo{s_idx}]"
-            filters.append(f"[{idx}:a]adelay={start_ms}|{start_ms},volume=1.0{lbl}")
-            stream_labels.append(lbl)
-            idx += 1
+        start_ms = int(round(float(m_scene["start_sec"]) * 1000))
+        inputs.extend(["-i", m_scene["wav"]])
+        lbl = f"[vo{s_idx}]"
+        filters.append(f"[{idx}:a]adelay={start_ms}|{start_ms},volume=1.0{lbl}")
+        stream_labels.append(lbl)
+        idx += 1
 
         sb_scene = sb_scenes.get(sid, {})
         for c_idx, cue in enumerate(sb_scene.get("sfx", []), start=1):

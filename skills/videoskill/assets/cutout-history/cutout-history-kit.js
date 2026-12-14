@@ -1351,6 +1351,205 @@ export function createLandmark(name = 'pashupatinath', { width = 12, height = 8 
 }
 
 // ---------------------------------------------------------------------------
+// Dense City Sinking Cutout (Multi-Plane Urban Skyline + Sinking Motion)
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a dense, multi-layered 2.5D Kathmandu city cutout that visibly sinks
+ * downward over time against a fixed mountain/sky backdrop and depth ruler.
+ */
+export function createDenseCitySink({ width = 16, height = 9 } = {}) {
+  const group = new THREE.Group();
+
+  // Fixed sky + distant Himalayan silhouettes
+  const sky = createInkPlane(width * 1.1, height * 1.1, (ctx, pw, ph) => {
+    const g = ctx.createLinearGradient(0, 0, 0, ph);
+    g.addColorStop(0, '#5a9ec9');
+    g.addColorStop(0.6, '#b8e0f0');
+    g.addColorStop(1, '#fff0d4');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, pw, ph);
+    // Distant hills
+    ctx.fillStyle = '#736d99';
+    ctx.beginPath();
+    ctx.moveTo(0, ph * 0.62);
+    ctx.lineTo(pw * 0.18, ph * 0.42);
+    ctx.lineTo(pw * 0.36, ph * 0.56);
+    ctx.lineTo(pw * 0.58, ph * 0.38);
+    ctx.lineTo(pw * 0.80, ph * 0.54);
+    ctx.lineTo(pw, ph * 0.44);
+    ctx.lineTo(pw, ph);
+    ctx.lineTo(0, ph);
+    ctx.closePath();
+    ctx.fill();
+  }, { pxWidth: 1024, pxHeight: 576, transparent: false });
+  sky.position.z = -0.35;
+  group.add(sky);
+
+  // Drifting clouds + birds
+  const clouds = createInkPlane(width * 1.15, height * 0.32, (ctx, pw, ph) => {
+    ctx.clearRect(0, 0, pw, ph);
+    ctx.fillStyle = 'rgba(255, 252, 245, 0.78)';
+    for (const [cx, cy, rx, ry] of [[220, 90, 95, 26], [700, 75, 115, 28], [1080, 105, 90, 24]]) {
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }, { pxWidth: 1280, pxHeight: 220 });
+  clouds.position.set(0, height * 0.30, -0.25);
+  group.add(clouds);
+
+  // Dense multi-building Kathmandu skyline cutout (moves downward!)
+  const cityGroup = new THREE.Group();
+  const backBuildings = createInkPlane(width, height * 0.78, (ctx, pw, ph) => {
+    ctx.clearRect(0, 0, pw, ph);
+    const rand = seededRand(88);
+    for (let x = 20; x < pw - 40; x += 68) {
+      const bw = 54 + rand() * 32;
+      const bh = ph * (0.34 + rand() * 0.36);
+      const by = ph * 0.82 - bh;
+      const cols = ['#d98c6c', '#e6c29f', '#c9d6df', '#e06d53', '#b7d1b5'];
+      ctx.fillStyle = cols[Math.floor(rand() * cols.length)];
+      ctx.fillRect(x, by, bw, bh);
+      inkStroke(ctx, 2.5);
+      ctx.strokeRect(x, by, bw, bh);
+      ctx.fillStyle = '#364958';
+      for (let wy = by + 12; wy < ph * 0.78; wy += 20) {
+        for (let wx = x + 9; wx < x + bw - 14; wx += 16) {
+          ctx.fillRect(wx, wy, 9, 12);
+        }
+      }
+    }
+  }, { pxWidth: 1280, pxHeight: 560 });
+  backBuildings.position.set(0, -0.7, -0.15);
+  cityGroup.add(backBuildings);
+
+  const frontCity = createInkPlane(width, height * 0.75, (ctx, pw, ph) => {
+    ctx.clearRect(0, 0, pw, ph);
+    const rand = seededRand(314);
+    for (let x = 35; x < pw - 60; x += 92) {
+      const bw = 72 + rand() * 34;
+      const bh = ph * (0.28 + rand() * 0.32);
+      const by = ph * 0.82 - bh;
+      const cols = [PALETTE.terracotta, '#f0e2c8', PALETTE.terracottaLit, '#d9e3ea'];
+      ctx.fillStyle = cols[Math.floor(rand() * cols.length)];
+      ctx.fillRect(x, by, bw, bh);
+      inkStroke(ctx, 3);
+      ctx.strokeRect(x, by, bw, bh);
+      ctx.fillStyle = '#2b3a4a';
+      for (let wy = by + 14; wy < ph * 0.78; wy += 24) {
+        for (let wx = x + 12; wx < x + bw - 18; wx += 20) {
+          ctx.fillRect(wx, wy, 11, 14);
+        }
+      }
+    }
+    // Center pagoda silhouette amidst dense houses
+    const cx = pw * 0.50;
+    ctx.fillStyle = PALETTE.crimsonLit;
+    ctx.fillRect(cx - 42, ph * 0.56, 84, ph * 0.26);
+    inkStroke(ctx, 3); ctx.strokeRect(cx - 42, ph * 0.56, 84, ph * 0.26);
+    for (const [ry, rw] of [[ph * 0.56, 126], [ph * 0.44, 92]]) {
+      ctx.fillStyle = PALETTE.terracottaDark;
+      ctx.beginPath();
+      ctx.moveTo(cx - rw * 0.55, ry + 6);
+      ctx.lineTo(cx - rw * 0.32, ry - 22);
+      ctx.lineTo(cx + rw * 0.32, ry - 22);
+      ctx.lineTo(cx + rw * 0.55, ry + 6);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    // Ground slab
+    ctx.fillStyle = '#594433';
+    ctx.fillRect(0, ph * 0.82, pw, ph * 0.18);
+    ctx.strokeRect(0, ph * 0.82, pw, ph * 0.18);
+  }, { pxWidth: 1280, pxHeight: 540 });
+  frontCity.position.set(0, -0.8, 0.0);
+  cityGroup.add(frontCity);
+  group.add(cityGroup);
+
+  // Fixed reference horizon line & downward sinking arrows
+  const hud = createInkPlane(width, height, (ctx, pw, ph) => {
+    ctx.clearRect(0, 0, pw, ph);
+    // Dashed original ground reference line
+    ctx.strokeStyle = PALETTE.goldLight;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath(); ctx.moveTo(40, ph * 0.78); ctx.lineTo(pw - 40, ph * 0.78); ctx.stroke();
+    ctx.setLineDash([]);
+    // Downward arrows
+    ctx.fillStyle = PALETTE.crimsonLit;
+    inkStroke(ctx, 2.5);
+    for (const ax of [pw * 0.20, pw * 0.50, pw * 0.80]) {
+      ctx.beginPath();
+      ctx.moveTo(ax - 12, ph * 0.12);
+      ctx.lineTo(ax + 12, ph * 0.12);
+      ctx.lineTo(ax + 12, ph * 0.22);
+      ctx.lineTo(ax + 24, ph * 0.22);
+      ctx.lineTo(ax, ph * 0.29);
+      ctx.lineTo(ax - 24, ph * 0.22);
+      ctx.lineTo(ax - 12, ph * 0.22);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }, { pxWidth: 1280, pxHeight: 720 });
+  hud.position.z = 0.2;
+  group.add(hud);
+
+  group.userData.update = (t) => {
+    clouds.position.x = Math.sin(t * 0.2) * 0.6;
+    const sink = Math.min(0.85, t * 0.14);
+    cityGroup.position.y = -sink;
+  };
+
+  return group;
+}
+
+/**
+ * Create a punchy, high-contrast Q&A callout popup card with springy pop-in animation.
+ * Call `card.userData.popUpdate(localT)` each frame (starts popping at t=0).
+ */
+export function createTextPopup(headline, subline = '', {
+  width = 6.8,
+  height = 1.55,
+  accent = PALETTE.goldLight,
+  bg = 'rgba(26, 20, 38, 0.90)',
+} = {}) {
+  const card = createInkPlane(width, height, (ctx, pw, ph) => {
+    ctx.clearRect(0, 0, pw, ph);
+    // Drop shadow
+    ctx.fillStyle = 'rgba(12, 8, 20, 0.45)';
+    ctx.beginPath(); ctx.roundRect(14, 16, pw - 22, ph - 22, 22); ctx.fill();
+    // Main card
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.roundRect(8, 8, pw - 22, ph - 22, 22); ctx.fill();
+    inkStroke(ctx, 4.5, accent);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (subline) {
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 34px "Nirmala UI", "Mangal", sans-serif';
+      ctx.fillText(headline, pw / 2, ph * 0.36);
+      ctx.fillStyle = PALETTE.cream;
+      ctx.font = 'bold 24px "Nirmala UI", "Mangal", sans-serif';
+      ctx.fillText(subline, pw / 2, ph * 0.68);
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 38px "Nirmala UI", "Mangal", sans-serif';
+      ctx.fillText(headline, pw / 2, ph * 0.48);
+    }
+  }, { pxWidth: 820, pxHeight: 190 });
+
+  card.userData.popUpdate = (localT) => {
+    const u = Math.max(0, Math.min(1, localT / 0.28));
+    const c3 = 2.70158;
+    const s = u >= 1 ? 1 : 1 + c3 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2);
+    card.scale.set(s, s, 1);
+  };
+
+  return card;
+}
+
+// ---------------------------------------------------------------------------
 // 2D Cutout Puppet Character Rig (Detailed Cel-Shaded)
 // ---------------------------------------------------------------------------
 
